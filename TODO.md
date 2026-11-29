@@ -83,11 +83,12 @@ covered.
 
 ## Full-game testing
 
-- [ ] Run short controlled games with saved PGNs and protocol logs, first at
+- [x] Run short controlled games with saved PGNs and protocol logs, first at
   fixed depth and then with clocks, alternating colors.
-- [ ] Check illegal moves, crashes, stalls, time forfeits, game-history
-  handling, and state reset between games before interpreting the win/loss
-  score.
+- [x] Check controlled games for illegal moves, crashes, stalls, and time
+  forfeits; exercise retained game history and state reset between games
+  with reused engine processes.
+- [x] Verify consecutive clock games with reused engine processes.
 - [ ] Establish a reproducible strength-testing procedure before reporting
   ratings or improvement claims.
 
