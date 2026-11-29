@@ -45,8 +45,9 @@ covered.
   an interruption partway through an iteration.
 - [x] Verify search from retained game history, repetition versus FEN-only
   roots, history restoration, and root-relative search ply.
-- [ ] Verify the same history-sensitive behavior through the live UCI
-  `position ... moves ...` handler.
+- [x] Verify repetition vs. FEN-only history behavior through the live UCI
+  `position ... moves ...` handler, including replacement and rebuilding
+  of history within the same process.
 - [x] Nonterminal search result against the saved root legal-move list; allow
   tied optimal moves in reference comparisons.
 - [x] Fragmented, batched, CRLF, EOF, overflow lines, multiple commands in one

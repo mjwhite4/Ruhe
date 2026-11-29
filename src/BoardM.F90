@@ -803,8 +803,9 @@ contains
     if (present(nlimit_opt)) nlim = nlimit_opt
 
     ! locate irreversable floor, guard against negative index
-    start_search_ply = &
-      max(0, self%stack%current_ply - self%state%halfmove_clock)
+    start_search_ply = max( &
+      lbound(self%state_sequence, 1), &
+      self%stack%current_ply - self%state%halfmove_clock)
 
     ! backward scan on two-steps (each with same side to move)
     do i = self%stack%current_ply - 2, start_search_ply, -2

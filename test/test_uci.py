@@ -341,6 +341,48 @@ def test_position_and_search(engine_path, **options):
                             r'(?: ponder [a-h][1-8][a-h][1-8][qrbn]?)?', reply):
             raise RuntimeError(f'invalid bestmove syntax for nonterminal root: {reply!r}')
 
+def test_repetition_and_history(engine_path, **options):
+    history_position = (
+      "position startpos moves "
+      "g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8"
+      )
+    fen_position = (
+      "position fen "
+      "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR "
+      "w KQkq - 8 5"
+    )
+
+    with Engine(engine_path, **options) as engine:
+
+        engine.handshake()
+        engine.send('ucinewgame')
+        engine.send('isready')
+        engine.expect('readyok')
+
+        for position, expect_repetition in (
+            (history_position, True),
+            (fen_position, False),
+            (history_position, True),
+            ):
+
+            engine.send(position)
+            engine.send('isready')
+            engine.expect('readyok')
+
+            engine.send('go depth 1')
+            reply = engine.expect('bestmove')
+
+            if expect_repetition:
+                if reply.strip() != "bestmove 0000":
+                    raise RuntimeError(f"expected repetition draw response, received {reply!r}")
+
+            elif not re.fullmatch(
+                    r'bestmove [a-h][1-8][a-h][1-8][qrbn]?'
+                    r'(?: ponder [a-h][1-8][a-h][1-8][qrbn]?)?',
+                    reply.strip(),
+                    ):
+                raise RuntimeError(f'invalid bestmove syntax for nonterminal root: {reply!r}')
+
 
 def test_unknown_command_recovery(engine_path, **options):
     with Engine(engine_path, **options) as engine:
@@ -355,10 +397,9 @@ def test_unknown_command_recovery(engine_path, **options):
         reply = engine.expect("bestmove")
 
         if not re.fullmatch(
-            r"bestmove [a-h][1-8][a-h][1-8][qrbn]?"
-            r"(?: ponder [a-h][1-8][a-h][1-8][qrbn]?)?",
-            reply,
-        ):
+                r"bestmove [a-h][1-8][a-h][1-8][qrbn]?"
+                r"(?: ponder [a-h][1-8][a-h][1-8][qrbn]?)?",
+                reply,):
             raise RuntimeError(f"invalid bestmove after unknown command: {reply!r}")
 
 
@@ -370,10 +411,9 @@ def test_combined_search_limits(engine_path, **options):
         reply = engine.expect("bestmove")
 
         if not re.fullmatch(
-            r"bestmove [a-h][1-8][a-h][1-8][qrbn]?"
-            r"(?: ponder [a-h][1-8][a-h][1-8][qrbn]?)?",
-            reply,
-        ):
+                r"bestmove [a-h][1-8][a-h][1-8][qrbn]?"
+                r"(?: ponder [a-h][1-8][a-h][1-8][qrbn]?)?",
+                reply,):
             raise RuntimeError(f"invalid fallback bestmove: {reply!r}")
 
         # A fresh search must clear the previous interruption and budget.
@@ -387,10 +427,9 @@ def test_combined_search_limits(engine_path, **options):
         reply = engine.expect("bestmove")
 
         if not re.fullmatch(
-            r"bestmove [a-h][1-8][a-h][1-8][qrbn]?"
-            r"(?: ponder [a-h][1-8][a-h][1-8][qrbn]?)?",
-            reply,
-        ):
+                r"bestmove [a-h][1-8][a-h][1-8][qrbn]?"
+                r"(?: ponder [a-h][1-8][a-h][1-8][qrbn]?)?",
+                reply,):
             raise RuntimeError(f"invalid bestmove after limited search: {reply!r}")
 
         # prove that depth 3 completes, by examining info depth outputs
@@ -417,24 +456,19 @@ def test_combined_limits_depth_first(engine_path, **options):
         reply = engine.expect("bestmove")
 
         if not re.fullmatch(
-            r"bestmove [a-h][1-8][a-h][1-8][qrbn]?"
-            r"(?: ponder [a-h][1-8][a-h][1-8][qrbn]?)?",
-            reply,
-        ):
+                r"bestmove [a-h][1-8][a-h][1-8][qrbn]?"
+                r"(?: ponder [a-h][1-8][a-h][1-8][qrbn]?)?",
+                reply,):
             raise RuntimeError(f"invalid bestmove: {reply!r}")
 
         depths = []
         for line in engine.lines[start:]:
-            match = re.match(
-                r"^info depth (\d+)(?:\s|$)", line.strip()
-            )
+            match = re.match(r"^info depth (\d+)(?:\s|$)", line.strip())
             if match:
                 depths.append(int(match.group(1)))
 
         if not depths or max(depths) != 2:
-            raise RuntimeError(
-                f"expected completed depth 2, received depths {depths!r}"
-            )
+            raise RuntimeError(f"expected completed depth 2, received depths {depths!r}")
 
 
 def test_rejected_go_recovery(engine_path, **options):
@@ -462,10 +496,9 @@ def test_rejected_go_recovery(engine_path, **options):
         reply = engine.expect("bestmove")
 
         if not re.fullmatch(
-            r"bestmove [a-h][1-8][a-h][1-8][qrbn]?"
-            r"(?: ponder [a-h][1-8][a-h][1-8][qrbn]?)?",
-            reply,
-        ):
+                r"bestmove [a-h][1-8][a-h][1-8][qrbn]?"
+                r"(?: ponder [a-h][1-8][a-h][1-8][qrbn]?)?",
+                reply,):
             raise RuntimeError(f"invalid bestmove after rejected go commands: {reply!r}")
 
         # prove that depth 3 completes, by examining info depth outputs
@@ -478,8 +511,7 @@ def test_rejected_go_recovery(engine_path, **options):
 
         if 3 not in completed_depths:
             raise RuntimeError(
-                "search after rejected go commands did not report completed depth 3"
-            )
+                "search after rejected go commands did not report completed depth 3")
 
 
 def test_input_overflow(engine_path, **options):
@@ -505,12 +537,12 @@ def test_input_overflow(engine_path, **options):
         engine.send("go depth 3")
         reply = engine.expect("bestmove")
         if not re.fullmatch(
-            r"bestmove [a-h][1-8][a-h][1-8][qrbn]?"
-            r"(?: ponder [a-h][1-8][a-h][1-8][qrbn]?)?", reply
-        ):
+                r"bestmove [a-h][1-8][a-h][1-8][qrbn]?"
+                r"(?: ponder [a-h][1-8][a-h][1-8][qrbn]?)?",
+                reply):
             raise RuntimeError(f"invalid bestmove after overflow: {reply!r}")
         if not any(re.match(r"^info depth 3(?:\s|$)", line.strip())
-                   for line in engine.lines[search_start:]):
+                for line in engine.lines[search_start:]):
             raise RuntimeError("search after overflow did not complete depth 3")
     # Check after shutdown, when all stdout has been collected.
     rejections = sum(line.strip() == diagnostic for line in engine.lines[start:])
@@ -550,9 +582,9 @@ def test_input_overflow_during_search(engine_path, **options):
         engine.send("stop")
         reply = engine.expect("bestmove")
         if not re.fullmatch(
-            r"bestmove [a-h][1-8][a-h][1-8][qrbn]?"
-            r"(?: ponder [a-h][1-8][a-h][1-8][qrbn]?)?", reply
-        ):
+                r"bestmove [a-h][1-8][a-h][1-8][qrbn]?"
+                r"(?: ponder [a-h][1-8][a-h][1-8][qrbn]?)?",
+                reply):
             raise RuntimeError(f"invalid bestmove after overflow: {reply!r}")
 
         # run a fresh depth 3 search and check completion
@@ -560,14 +592,14 @@ def test_input_overflow_during_search(engine_path, **options):
         engine.send("go depth 3")
         reply = engine.expect("bestmove")
         if not re.fullmatch(
-            r"bestmove [a-h][1-8][a-h][1-8][qrbn]?"
-            r"(?: ponder [a-h][1-8][a-h][1-8][qrbn]?)?", reply
-        ):
+                r"bestmove [a-h][1-8][a-h][1-8][qrbn]?"
+                r"(?: ponder [a-h][1-8][a-h][1-8][qrbn]?)?",
+                reply):
             raise RuntimeError(f"invalid bestmove after overflow: {reply!r}")
 
 
         if not any(re.match(r"^info depth 3(?:\s|$)", line.strip())
-                   for line in engine.lines[search_start:]):
+                for line in engine.lines[search_start:]):
             raise RuntimeError("search after overflow did not complete depth 3")
 
     # Check after shutdown, when all stdout has been collected.
@@ -699,12 +731,22 @@ def main():
         print(f'{GREEN}[PASS]{RESET} infinite capacity fixture depth {args.boundary_fixture}')
         return 0
     failures = 0
-    tests = (test_basic_handshake, test_batched_commands, test_crlf_input,
-             test_eof_idle, test_eof_during_search, test_fragmented_command,
-             test_position_and_search, test_unknown_command_recovery,
-             test_combined_search_limits, test_combined_limits_depth_first,
-             test_rejected_go_recovery, test_input_overflow, 
-             test_input_overflow_during_search, test_eof_during_overflow)
+    tests = (test_basic_handshake,
+             test_batched_commands,
+             test_combined_search_limits,
+             test_combined_limits_depth_first,
+             test_crlf_input,
+             test_eof_during_overflow,
+             test_eof_during_search,
+             test_eof_idle,
+             test_fragmented_command,
+             test_input_overflow, 
+             test_input_overflow_during_search,
+             test_position_and_search,
+             test_rejected_go_recovery,
+             test_repetition_and_history,
+             test_unknown_command_recovery,
+             )
     for test in tests:
         try:
             test(path, timeout=args.timeout, verbose=args.verbose)
