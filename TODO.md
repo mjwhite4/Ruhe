@@ -64,6 +64,7 @@ covered.
   edges therefor do not receive make/undo mutation checks.
 - [x] Add further asymmetric evaluation cases and dedicated checks for all
   cached components across captures, promotions, castling, and en passant.
+- [x] Verify that a live promotion bestmove includes its required suffix.
 - [x] Replace optional-argument `.and.` guards with nested checks where
   required; do not depend on Fortran short-circuit evaluation.
 - [x] Remove unused `require_moves`/`forbidden_moves` plumbing from

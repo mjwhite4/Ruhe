@@ -706,6 +706,56 @@ def test_infinite_capacity_fixture(engine_path, expected_depth, **options):
         if depths != expected:
             raise RuntimeError(f"expected depth reports {expected}, received {depths}")
 
+def test_promotion_output(engine_path, **options):
+    with Engine(engine_path, **options) as engine:
+        engine.handshake()
+
+        engine.send("position fen r7/1P6/8/8/8/8/2k5/K7 w - - 0 1")
+        engine.send("isready")
+        engine.expect("readyok")
+
+        engine.send("go depth 3")
+        reply = engine.expect("bestmove")
+
+        if not re.fullmatch(
+            r"bestmove b7a8[qrbn]"
+            r"(?: ponder [a-h][1-8][a-h][1-8][qrbn]?)?",
+            reply.strip(),
+        ):
+            raise RuntimeError(
+                f"expected forced b7a8 promotion with suffix: {reply!r}"
+            )
+
+        # Verify a normal search still completes after the promotion search
+
+        # record the output position
+        start = len(engine.lines)
+
+        engine.send("position startpos")
+        engine.send("isready")
+        engine.expect("readyok")
+
+        engine.send("go depth 3")
+        reply = engine.expect("bestmove")
+        if not re.fullmatch(
+                r"bestmove [a-h][1-8][a-h][1-8][qrbn]?"
+                r"(?: ponder [a-h][1-8][a-h][1-8][qrbn]?)?",
+                reply,):
+            raise RuntimeError(f"invalid bestmove after promotion search: {reply!r}")
+
+        # prove that depth 3 completes, by examining info depth outputs
+        completed_depths = []
+
+        for line in engine.lines[start:]:
+            match = re.match(r"^info depth (\d+)(?:\s|$)", line.strip())
+            if match:
+                completed_depths.append(int(match.group(1)))
+
+        if 3 not in completed_depths:
+            raise RuntimeError(
+                "search after promotion test did not report completed depth 3"
+            )
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -743,6 +793,7 @@ def main():
              test_input_overflow, 
              test_input_overflow_during_search,
              test_position_and_search,
+             test_promotion_output,
              test_rejected_go_recovery,
              test_repetition_and_history,
              test_unknown_command_recovery,
