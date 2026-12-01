@@ -71,6 +71,8 @@ covered.
   `test_search`.
 - [x] Add selected deeper perft runs as a separate slow suite, keeping ordinary
   regression runs manageable.
+- [x] Verify stop and restart: the interrupted search returns a move, the new
+  search returns the forced promotion, the harness checks normal exit
 
 ## Hashing and provenance
 

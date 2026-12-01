@@ -858,6 +858,43 @@ def test_promotion_output(engine_path, **options):
             )
 
 
+def test_stop_and_restart(engine_path, **options):
+    with Engine(engine_path, **options) as engine:
+        engine.handshake()
+
+        engine.send("position startpos")
+        engine.send("go infinite")
+        engine.send("isready")
+        engine.expect("readyok")
+        engine.send("stop")
+
+        reply = engine.expect("bestmove")
+        if not re.fullmatch(
+            r"bestmove [a-h][1-8][a-h][1-8][qrbn]?"
+            r"(?: ponder [a-h][1-8][a-h][1-8][qrbn]?)?",
+            reply.strip(),
+        ):
+            raise RuntimeError(
+                f"invalid bestmove after stop: {reply!r}"
+            )
+
+        engine.send("position fen r7/1P6/8/8/8/8/2k5/K7 w - - 0 1")
+        engine.send("isready")
+        engine.expect("readyok")
+        engine.send("go depth 3")
+
+        reply = engine.expect("bestmove")
+        if not re.fullmatch(
+            r"bestmove b7a8[qrbn]"
+            r"(?: ponder [a-h][1-8][a-h][1-8][qrbn]?)?",
+            reply.strip(),
+        ):
+            raise RuntimeError(
+                f"expected promotion after restart: {reply!r}"
+            )
+
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('engine', nargs='?', default='./ruhe')
@@ -898,6 +935,7 @@ def main():
              test_rejected_go_recovery,
              test_rejected_position_recovery,
              test_repetition_and_history,
+             test_stop_and_restart,
              test_unknown_command_recovery,
              )
     for test in tests:
