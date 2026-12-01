@@ -97,22 +97,24 @@ contains
 
     use BaseM, only: full_score, print_mailbox
     use BoardM, only: &
-      BoardT, calculate_full_hash, generate_legal_moves, get_board, &
-      get_fen, parse_uci, print_move_list, reset_board, unmake_move
+      BoardT, calculate_full_hash, generate_legal_moves, get_board, get_fen, &
+      is_threefold_repetition, parse_uci, print_move_list, reset_board, &
+      unmake_move
     use BuildInfoM, only: BUILD_NAME, BUILD_VERSION, print_build
     use MoveM, only: get_uci
     use MoveStackM, only: reset_movestack
     use NonBlockingM
     use SearchM, only: search_deeper, SearchResultT
-    use StringUtilsM, only: next_token
+    use StringUtilsM, only: next_token, to_str
     use ZobristM, only: zhash_to_hexstr
     implicit none
 
     intrinsic :: isatty
 
     character(len=8192) :: command
-    character(len=:), allocatable :: token
-    integer :: pos, nmoves, search_status
+    character(len=:), allocatable :: token, history_str
+    character(len=5) :: threefold_str
+    integer :: history_count, iply, pos, nmoves, search_status
     integer(c_int) :: status
     logical :: input_failed, interactive, quit_requested
     type(BoardT), pointer :: board => null()
@@ -184,7 +186,7 @@ contains
 
         select case (token)
 
-         !!--- Nonstandard commands
+         !!--- Non-standard UCI commands (reliable only when idle)
 
         case ("board") !! @brief show mailbox board
           call print_mailbox(board)
@@ -224,6 +226,29 @@ contains
           !! @brief show cui moves for this position
           call print_move_list(board)
 
+        case ("ruhe_state")
+          !! @brief show cui move history
+          history_str = ""
+          history_count = max(0, board%stack%current_ply - &
+                  lbound(board%move_sequence, 1))
+          do iply=lbound(board%move_sequence, 1), board%stack%current_ply - 1
+            history_str = trim(adjustl(history_str))//" "// &
+                    get_uci(board%move_sequence(iply))
+          end do
+          if (is_threefold_repetition(board)) then
+            threefold_str = "true"
+          else
+            threefold_str = "false"
+          end if
+          write (output_unit, "(a,a)") &
+            "info string ruhe_state fen ", get_fen(board), &
+            "info string ruhe_state history_count ", to_str(history_count), &
+            "info string ruhe_state history ", trim(history_str), &
+            "info string ruhe_state threefold ", trim(threefold_str), &
+            "info string ruhe_state end", ""
+          history_str = ""
+          call flush (output_unit)
+
         case ("warranty", "w")
           write (unit=output_unit, fmt="(a,a)") &
             "info string ", &
@@ -236,7 +261,7 @@ contains
             "GNU General Public License for more details."
           flush (output_unit)
 
-        !!--- UCI commands
+        !!--- Standard UCI commands
 
         case ("isready")
           !! @brief nondestructive state checks, no structural reset
@@ -343,25 +368,28 @@ contains
     use BaseM, only: print_mailbox
     use BoardM, only: STARTING_FEN
     use MoveM, only: MVK
-    use StringUtilsM, only: next_token
+    use StringUtilsM, only: next_token, to_str
 
     type(BoardT), intent(inout) :: board
     character(len=*), intent(in) :: cmd_str
     integer, intent(inout) :: ipos
 
+    type(BoardT), allocatable :: candidate
     character(len=:), allocatable :: fen, token
-    integer :: itok
+    integer :: itok, fen_status
     integer(kind=MVK) :: mv
+
+    ! preserve settings while preparing replacement
+    allocate(candidate, source=board)
 
     call next_token(cmd_str, " ", ipos, token)
 
     if (token /= "startpos" .and. token /= "fen") then
-      print "(a)", "Error: expected STARTPOS or FEN: "//trim(cmd_str)
-      call flush (output_unit)
+      call reject_position("expected startpos or fen")
       return
 
     elseif (token == "startpos") then
-      call board%set_fen(STARTING_FEN)
+      call candidate%set_fen(STARTING_FEN, status_opt=fen_status)
 
     elseif (token == "fen") then
       ! FEN has exactly six non-empty items, else Warning
@@ -369,22 +397,22 @@ contains
       do itok = 1, 6
         call next_token(cmd_str, " ", ipos, token)
         if (len_trim(token) == 0) then
-          print *, "Error: FEN incomplete:"//trim(fen)
-          call flush (output_unit)
+          call reject_position("incomplete fen")
           return
         end if
         fen = trim(fen)//" "//trim(token)
       end do
-      call board%set_fen(trim(fen))
-      ! call print_mailbox(board)
-      ! call flush (output_unit)
+      call candidate%set_fen(trim(fen), status_opt=fen_status)
+      if (fen_status /= 0) then
+        call reject_position("invalid FEN; status="//to_str(fen_status))
+        return
+      end if
     end if
 
     call next_token(cmd_str, " ", ipos, token) ! for "moves"
 
     if (token /= "moves" .and. token /= "") then
-      print "(a)", "Error: expected token 'moves', saw:"//trim(token)
-      call flush (output_unit)
+      call reject_position("expected moves; received "//trim(token))
       return
 
     else if (token == "moves") then
@@ -392,18 +420,18 @@ contains
         call next_token(cmd_str, " ", ipos, token)
         if (len_trim(token) == 0) exit ! end of cmd_str
 
-        call board%parse_uci(trim(token), mv)
+        call candidate%parse_uci(trim(token), mv)
         if (mv /= 0) then
-          call board%make_move(mv) ! apply move and push state
+          call candidate%make_move(mv) ! apply move and push state
         else
-          print "(a)", "Error: illegal/unrecognized move:"//trim(token)
-          call flush (output_unit)
-          exit
+          call reject_position("illegal or unrecognized move "//trim(token))
+          return
         end if
       end do
-      ! call print_mailbox(board)
-      ! call flush (output_unit)
     end if
+
+    ! only after position ... moves .. processing is complete
+    board = candidate
 
   end subroutine parse_position
 
@@ -428,6 +456,16 @@ contains
       " nodes ", nodes, &
       " pv ", pv_str
   end subroutine print_uci_info
+
+  ! @brief print and flush every position rejection
+  subroutine reject_position(reason)
+    use, intrinsic :: iso_fortran_env, only: output_unit
+    character(len=*), intent(in) :: reason
+
+    write(output_unit, "(a)") &
+      "info string rejected position command; "//trim(reason)
+    call flush(output_unit)
+  end subroutine reject_position
 
   !! @brief parse uci "go" parameters and populate request, search
   subroutine set_search(bd, cmd_str, status_opt)

@@ -210,6 +210,9 @@ class Engine:
             line = line.strip()
             if self.verbose:
                 print(f'  <-- {line}')
+            if wanted.startswith("info string "):
+                if line == wanted or line.startswith(wanted + " "):
+                    return line
             if not self._is_reply(line):
                 continue  # Identification, info, and diagnostic lines.
             matches = (line.startswith('bestmove ') if wanted == 'bestmove'
@@ -270,6 +273,25 @@ class Engine:
                 print(f'  <-- {line}')
             if self._is_reply(line.strip()):
                 raise RuntimeError(f'protocol reply before newline: {line!r}')
+
+
+def read_ruhe_state(engine):
+    engine.send("ruhe_state")
+    snapshot = []
+
+    for field in ("fen", "history_count", "history", "threefold", "end"):
+        prefix = f"info string ruhe_state {field}"
+        line = engine.expect(prefix).strip()
+
+        if field == "end":
+            if line != prefix:
+                raise RuntimeError(f"invalid snapshot terminator: {line!r}")
+        elif not line.startswith(prefix + " "):
+            raise RuntimeError(f"invalid snapshot field: {line!r}")
+
+        snapshot.append(line)
+
+    return tuple(snapshot)
 
 
 def test_basic_handshake(engine_path, **options):
@@ -512,6 +534,85 @@ def test_rejected_go_recovery(engine_path, **options):
         if 3 not in completed_depths:
             raise RuntimeError(
                 "search after rejected go commands did not report completed depth 3")
+
+def test_rejected_position_recovery(engine_path, **options):
+    with Engine(engine_path, **options) as engine:
+        engine.handshake()
+
+        # preserve this valid position, move history
+        engine.send("position startpos moves e2e4 e7e5")
+        first_state = read_ruhe_state(engine)
+
+        # Each line has four prefix words, followed by its value.
+        count = int(first_state[1].split(maxsplit=4)[4])
+        moves = first_state[2].split()[4:]
+
+        if count != 2 or moves != ["e2e4", "e7e5"]:
+            raise RuntimeError(
+                f"unexpected saved history: count={count}, moves={moves!r}"
+            )
+
+        # after invalid fen, verify no change to valid position and move history
+        for command in (
+            "position fen invalid",
+            "position fen invalid w - - 0 1"):
+            engine.send(command)
+            engine.expect("info string rejected position command;")
+            engine.send("isready")
+            engine.expect("readyok")
+
+            actual = read_ruhe_state(engine)
+            if actual != first_state:
+                raise RuntimeError(
+                    f"position or history changed after {command!r}:"
+                    f"{actual!r}"
+                )
+
+        # after position with one invalid move, e2e5, verify no change
+        engine.send("position startpos moves d2d4 d7d5 e2e5")
+        engine.expect("info string rejected position command;")
+        engine.send("isready")
+        engine.expect("readyok")
+        actual = read_ruhe_state(engine)
+        if actual != first_state:
+             raise RuntimeError(
+                 f"position or history changed after rejection: {actual!r}"
+             )
+
+        # variety of invalid hmvc fmvn values
+        for send_hf in (
+            " abc 1", # invalid halfmove nonnumeric
+            " 0 abc", # invalid fullmove nonnumeric
+            " -1 1", # invalid halfmove negative
+            " 0 0", # invalid fullmove zero
+            " 999999999999999999999999 1", # invalid halfmove overflow
+            " 0 999999999999999999999999", # invalid fullmove overflow
+            ):
+            send_fen = "position fen rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -"+send_hf
+            engine.send(send_fen)
+            engine.expect("info string rejected position command;")
+            engine.send("isready")
+            engine.expect("readyok")
+
+            actual = read_ruhe_state(engine)
+            if actual != first_state:
+                raise RuntimeError(
+                    f"position or history changed after fen rejection: {actual!r}"
+                )
+
+        # final valid position and search
+        engine.send("position startpos moves e2e4 e7e5 d2d4")
+        engine.send("isready")
+        engine.expect("readyok")
+
+        engine.send("go depth 3")
+        actual = engine.expect("bestmove")
+        if not re.fullmatch(
+                r"bestmove [a-h][1-8][a-h][1-8][qrbn]?"
+                r"(?: ponder [a-h][1-8][a-h][1-8][qrbn]?)?",
+                actual,):
+            raise RuntimeError(f"invalid bestmove after rejected-position recovery: {actual!r}")
+
 
 
 def test_input_overflow(engine_path, **options):
@@ -795,6 +896,7 @@ def main():
              test_position_and_search,
              test_promotion_output,
              test_rejected_go_recovery,
+             test_rejected_position_recovery,
              test_repetition_and_history,
              test_unknown_command_recovery,
              )

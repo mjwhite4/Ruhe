@@ -380,16 +380,14 @@ contains
 
     class(BoardT), intent(inout) :: self
     character(len=*), intent(in) :: fen
-    integer, intent(out), optional :: status_opt
+    integer, intent(out), optional :: status_opt ! which field (1-6) has an error
     character(len=:), allocatable :: token
 
     character(len=71) :: fen_base
     character(len=1) :: fen_turn
     character(len=4) :: fen_castling
     character(len=2) :: fen_ep
-    character(len=2) :: fen_halfmove
-    character(len=3) :: fen_fullmove
-    integer :: t_status, cursor
+    integer :: counter_value, cursor, read_status, base_status
 
     if (present(status_opt)) status_opt = 0
 
@@ -400,6 +398,8 @@ contains
 
       !! it is an error not to have four fields
 
+      !! TODO suppose the first token has len_trim(token) > 71
+
       cursor = 1
       call next_token(fen, " ", cursor, token)
       if (len_trim(token) == 0) then
@@ -409,17 +409,17 @@ contains
       fen_base = token
 
       ! parse fen board
-      call base%set_base_fen(fen_base, t_status)
-      if (t_status /= 0) then
-        if (present(status_opt)) then; status_opt = t_status; return; end if
-        error stop "Error: set_base_fen fail:"//trim(fen)
+      call base%set_base_fen(fen_base, base_status)
+      if (base_status /= 0) then
+        if (present(status_opt)) then; status_opt = 1; return; end if
+        error stop "Error: set_base_fen:"//trim(fen_base)
       end if
 
       ! parse turn
       call next_token(fen, " ", cursor, token)
       if (len_trim(token) == 0) then
         if (present(status_opt)) then; status_opt = 2; return; end if
-        error stop "Error: set_fen turn:"//trim(fen)
+        error stop "Error: set_fen: turn:"//trim(token)
       end if
       fen_turn = token
 
@@ -429,15 +429,15 @@ contains
       else if (fen_turn == 'b') then
         state%turn = BLACK
       else
-        if (present(status_opt)) then; status_opt = 3; return; end if
-        error stop "Error: set_fen ac not 'w' or 'b':"//trim(fen)
+        if (present(status_opt)) then; status_opt = 2; return; end if
+        error stop "Error: set_fen: ac not 'w' or 'b':"//trim(token)
       end if
 
       ! parse castling
       call next_token(fen, " ", cursor, token)
       if (len_trim(token) == 0) then
-        if (present(status_opt)) then; status_opt = 4; return; end if
-        error stop "Error: set_fen castling fail:"//trim(fen)
+        if (present(status_opt)) then; status_opt = 3; return; end if
+        error stop "Error: set_fen: castling:"//trim(token)
       end if
       fen_castling = token
 
@@ -459,7 +459,7 @@ contains
       ! parse fen_ep
       call next_token(fen, " ", cursor, token)
       if (len_trim(token) == 0) then
-        if (present(status_opt)) then; status_opt = 5; return; end if
+        if (present(status_opt)) then; status_opt = 4; return; end if
         error stop "Error: set_fen: missing ep:"//trim(fen)
       end if
       fen_ep = token
@@ -472,21 +472,77 @@ contains
                index('36', fen_ep(2:2)) > 0) then
         state%ep_sq = parse_square(fen_ep(1:2))
       else
-        if (present(status_opt)) then; status_opt = 6; return; end if
+        if (present(status_opt)) then; status_opt = 4; return; end if
         error stop "Error: set_fen: ep not '(-|[a-h](3|6))'"//trim(fen)
       end if
 
-      ! parse fen_halfmove
-      fen_halfmove = '0' ! default if none
+      ! Halfmove clock: nonempty decimal integer, zero or greater.
       call next_token(fen, " ", cursor, token)
-      fen_halfmove = token
-      read (fen_halfmove, fmt=*) state%halfmove_clock
 
-      ! parse fen_fullmove
-      fen_fullmove = '1'  ! default, if none
+      if (len_trim(token) == 0) then
+        if (present(status_opt)) then
+          status_opt = 5
+          return
+        end if
+        error stop "set_fen: missing halfmove clock"
+      end if
+
+      if (verify(token, "0123456789") /= 0) then
+        if (present(status_opt)) then
+          status_opt = 5
+          return
+        end if
+        error stop "set_fen: invalid halfmove clock:"//trim(token)
+      end if
+
+      read(token, *, iostat=read_status) counter_value
+      if (read_status /= 0) then
+        if (present(status_opt)) then
+          status_opt = 5
+          return
+        end if
+        error stop "set_fen: halfmove clock out of range:"//trim(token)
+      end if
+
+      state%halfmove_clock = int(counter_value, int16)
+
+      ! Fullmove number: nonempty decimal integer, one or greater.
       call next_token(fen, " ", cursor, token)
-      fen_fullmove = token
-      read (fen_fullmove, fmt=*) state%fullmove_number
+
+      if (len_trim(token) == 0) then
+        if (present(status_opt)) then
+          status_opt = 6
+          return
+        end if
+        error stop "set_fen: missing fullmove number"
+      end if
+
+      if (verify(token, "0123456789") /= 0) then
+        if (present(status_opt)) then
+          status_opt = 6
+          return
+        end if
+        error stop "set_fen: invalid fullmove number:"//trim(token)
+      end if
+
+      read(token, *, iostat=read_status) counter_value
+      if (read_status /= 0) then
+        if (present(status_opt)) then
+          status_opt = 6
+          return
+        end if
+        error stop "set_fen: fullmove number out of range:"//trim(token)
+      end if
+
+      if (counter_value < 1) then
+        if (present(status_opt)) then
+          status_opt = 6
+          return
+        end if
+        error stop "set_fen: fullmove number must be positive"//trim(token)
+      end if
+
+      state%fullmove_number = int(counter_value, int16)
 
       ! finalize the score
       call full_score(base, base%score, base%phase, base%score_mg)
