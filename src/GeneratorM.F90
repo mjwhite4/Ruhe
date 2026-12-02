@@ -942,8 +942,14 @@ contains
     call assert_evaluation(self, "before make_move")
 #endif
 
+    ! capacity guard for history_count
+    if (self%history_count >= size(self%state_sequence) .or. &
+        self%history_count >= size(self%move_sequence)) then
+      error stop "make_move: history capacity exceeded"
+    end if
+
     ! store state and mv before the move
-    p = self%stack%current_ply
+    p = self%history_count + 1
     old_state = self%state
     self%state_sequence(p) = old_state
     self%move_sequence(p) = mv
@@ -968,6 +974,7 @@ contains
 
     self%stack%path(self%stack%current_ply) = mv
     call next_ply(self%stack)
+    self%history_count = p
 
 #ifdef DEBUG
     call assert_evaluation(self, "after make_move")
@@ -993,7 +1000,8 @@ contains
     call prev_ply(self%stack)
 
     ! reverse changes on the board, restore state, and decrement ply
-    self%state = self%state_sequence(self%stack%current_ply)
+    self%state = self%state_sequence(self%history_count)
+    self%history_count = self%history_count - 1
 
     ! unmove the pieces using the restored turn
     call unmove_pieces(self, mv)

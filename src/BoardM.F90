@@ -69,6 +69,7 @@ module BoardM
     type(StateT), dimension(MAX_GAME_PLY) :: state_sequence ! possible moves
     integer(MVK), dimension(MAX_GAME_PLY) :: move_sequence ! possible moves
     integer :: game_ply
+    integer :: history_count ! stored moves since loaded fen
     type(SearchRequestT) :: request
     type(SearchStateT) :: search
   contains
@@ -861,10 +862,10 @@ contains
     ! locate irreversable floor, guard against negative index
     start_search_ply = max( &
       lbound(self%state_sequence, 1), &
-      self%stack%current_ply - self%state%halfmove_clock)
+      self%history_count + 1 - self%state%halfmove_clock)
 
     ! backward scan on two-steps (each with same side to move)
-    do i = self%stack%current_ply - 2, start_search_ply, -2
+    do i = self%history_count - 1, start_search_ply, -2
       if (self%state_sequence(i)%h == self%state%h) then
         nmatch = nmatch + 1
         if (nmatch >= nlim) then

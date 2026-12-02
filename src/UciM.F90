@@ -114,7 +114,7 @@ contains
     character(len=8192) :: command
     character(len=:), allocatable :: token, history_str
     character(len=5) :: threefold_str
-    integer :: history_count, iply, pos, nmoves, search_status
+    integer :: icount, pos, nmoves, search_status
     integer(c_int) :: status
     logical :: input_failed, interactive, quit_requested
     type(BoardT), pointer :: board => null()
@@ -229,11 +229,9 @@ contains
         case ("ruhe_state")
           !! @brief show cui move history
           history_str = ""
-          history_count = max(0, board%stack%current_ply - &
-                  lbound(board%move_sequence, 1))
-          do iply=lbound(board%move_sequence, 1), board%stack%current_ply - 1
-            history_str = trim(adjustl(history_str))//" "// &
-                    get_uci(board%move_sequence(iply))
+          do icount=1, board%history_count
+            history_str = history_str//" "// &
+                    get_uci(board%move_sequence(icount))
           end do
           if (is_threefold_repetition(board)) then
             threefold_str = "true"
@@ -242,7 +240,7 @@ contains
           end if
           write (output_unit, "(a,a)") &
             "info string ruhe_state fen ", get_fen(board), &
-            "info string ruhe_state history_count ", to_str(history_count), &
+            "info string ruhe_state history_count ", to_str(board%history_count), &
             "info string ruhe_state history ", trim(history_str), &
             "info string ruhe_state threefold ", trim(threefold_str), &
             "info string ruhe_state end", ""
