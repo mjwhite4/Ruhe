@@ -368,6 +368,7 @@ contains
     use BaseM, only: print_mailbox
     use BoardM, only: STARTING_FEN
     use MoveM, only: MVK
+    use MoveStackM, only: MAX_PLY
     use StringUtilsM, only: next_token, to_str
 
     type(BoardT), intent(inout) :: board
@@ -419,6 +420,11 @@ contains
       do while (ipos <= len_trim(cmd_str))
         call next_token(cmd_str, " ", ipos, token)
         if (len_trim(token) == 0) exit ! end of cmd_str
+
+        if (candidate%stack%current_ply >= MAX_PLY) then
+          call reject_position("move history exceeds stack capacity")
+          return
+        end if
 
         call candidate%parse_uci(trim(token), mv)
         if (mv /= 0) then

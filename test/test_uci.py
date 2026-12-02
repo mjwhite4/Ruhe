@@ -348,6 +348,58 @@ def test_eof_during_search(engine_path, **options):
         engine.close_input_and_wait(allow_bestmove=True)
 
 
+def test_history_capacity(engine_path, **options):
+    # Current MAX_PLY is 100; the initial position occupies ply 1.
+    max_history = 99
+    cycle = ["g1f3", "g8f6", "f3g1", "f6g8"]
+    moves = (cycle * ((max_history + 4) // 4))[:max_history + 1]
+
+    with Engine(engine_path, **options) as engine:
+        engine.handshake()
+
+        engine.send(
+            "position startpos moves " + " ".join(moves[:max_history])
+        )
+        engine.send("isready")
+        engine.expect("readyok")
+        saved = read_ruhe_state(engine)
+
+        count = int(saved[1].split(maxsplit=4)[4])
+        actual_moves = saved[2].split()[4:]
+        if count != max_history or actual_moves != moves[:max_history]:
+            raise RuntimeError(
+                f"incorrect history at capacity: {saved!r}"
+            )
+
+        # One extra move must reject the whole replacement.
+        engine.send("position startpos moves " + " ".join(moves))
+        engine.expect(
+            "info string rejected position command; "
+            "move history exceeds stack capacity"
+        )
+        engine.send("isready")
+        engine.expect("readyok")
+
+        if read_ruhe_state(engine) != saved:
+            raise RuntimeError("capacity rejection changed position or history")
+
+        # Verify recovery with a distinct, predictable search result.
+        engine.send("position fen r7/1P6/8/8/8/8/2k5/K7 w - - 0 1")
+        engine.send("isready")
+        engine.expect("readyok")
+        engine.send("go depth 3")
+
+        reply = engine.expect("bestmove")
+        if not re.fullmatch(
+            r"bestmove b7a8[qrbn]"
+            r"(?: ponder [a-h][1-8][a-h][1-8][qrbn]?)?",
+            reply.strip(),
+        ):
+            raise RuntimeError(
+                f"invalid promotion after capacity rejection: {reply!r}"
+            )
+
+
 def test_position_and_search(engine_path, **options):
     with Engine(engine_path, **options) as engine:
         engine.handshake()
@@ -362,6 +414,7 @@ def test_position_and_search(engine_path, **options):
         if not re.fullmatch(r'bestmove [a-h][1-8][a-h][1-8][qrbn]?'
                             r'(?: ponder [a-h][1-8][a-h][1-8][qrbn]?)?', reply):
             raise RuntimeError(f'invalid bestmove syntax for nonterminal root: {reply!r}')
+
 
 def test_repetition_and_history(engine_path, **options):
     history_position = (
@@ -534,6 +587,7 @@ def test_rejected_go_recovery(engine_path, **options):
         if 3 not in completed_depths:
             raise RuntimeError(
                 "search after rejected go commands did not report completed depth 3")
+
 
 def test_rejected_position_recovery(engine_path, **options):
     with Engine(engine_path, **options) as engine:
@@ -928,6 +982,7 @@ def main():
              test_eof_during_search,
              test_eof_idle,
              test_fragmented_command,
+             test_history_capacity,
              test_input_overflow, 
              test_input_overflow_during_search,
              test_position_and_search,
