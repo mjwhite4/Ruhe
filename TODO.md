@@ -74,10 +74,13 @@ covered.
 - [x] Verify stop and restart: the interrupted search returns a move, the new
   search returns the forced promotion, the harness checks normal exit
 - [x] Reject UCI move histories beyond stack capacity safely
-- [ ] Separate game-history indexing from search-stack indexing so long
+- [x] Separate game-history indexing from search-stack indexing so long
   games do not exhaust the search stack.
-- [ ] Load more than 99 game moves, retain their history, and still perform a
+- [x] Load more than 99 game moves, retain their history, and still perform a
   normal search from stack ply 1
+- [x] Validate and round-trip FEN counters through the int16 limit;
+  saturate move-counter increments and verify pawn/capture resets
+  and exact restoration on undo.
 
 ## Hashing and provenance
 

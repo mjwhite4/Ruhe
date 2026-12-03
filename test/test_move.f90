@@ -35,7 +35,38 @@ program test_move
   integer(kind=PCK) :: pc, cap, pro, u_pc, u_cap, u_pro
   integer(EVK) :: score_ptq, score_qtp, score_quiet
   character(len=5) :: uci_str
-  character(len=128) :: initial_fen
+  character(len=147) :: first_fen
+
+  type :: MoveCaseT
+    character(len=147) :: initial_fen
+    character(len=5)   :: move_uci
+    character(len=147) :: final_fen
+  end type MoveCaseT
+  
+  type(MoveCaseT), parameter :: cases(*) = [ &
+    MoveCaseT( &
+      "4k3/8/8/8/8/8/8/4K3 w - - 32766 1", "e1f1", &
+      "4k3/8/8/8/8/8/8/5K2 b - - 32767 1"), &
+    MoveCaseT( &
+      "4k3/8/8/8/8/8/8/4K3 b - - 32767 1", "e8f8", &
+      "5k2/8/8/8/8/8/8/4K3 w - - 32767 2"), &
+    MoveCaseT( &
+      "4k3/8/8/8/8/8/8/4Kq2 w - - 32767 1", "e1f1", &
+      "4k3/8/8/8/8/8/8/5K2 b - - 0 1"), &
+    MoveCaseT( &
+      "4k3/8/8/8/8/8/8/4K3 b - - 0 32766", "e8f8", &
+      "5k2/8/8/8/8/8/8/4K3 w - - 1 32767"), &
+    MoveCaseT( &
+      "4k3/8/8/8/8/8/8/4K3 b - - 0 32767", "e8f8", &
+      "5k2/8/8/8/8/8/8/4K3 w - - 1 32767"), &
+    MoveCaseT( &
+      "4k3/8/8/8/8/8/8/4K3 w - - 0 32767", "e1f1", &
+      "4k3/8/8/8/8/8/8/5K2 b - - 1 32767"), &
+    MoveCaseT( &
+      "4k3/8/8/8/8/8/4P3/4K3 w - - 32767 32767", "e2e4", &
+      "4k3/8/8/8/4P3/8/8/4K3 b - e3 0 32767") &
+  ]
+  integer :: i
 
   call begin_suite("test_move")
 
@@ -124,7 +155,7 @@ program test_move
   call begin_test("move_pieces and unmove_pieces board integrity")
 
   call board%reset_base()
-  initial_fen = base_fen(board)
+  first_fen = base_fen(board)
 
   imv = pack_move(0_int16, int(SQ_E2, 2), int(SQ_E4, 2), &
                   int(WHITE + PAWN, 1), EMPTY, EMPTY, DOUBLE_PUSH)
@@ -141,7 +172,7 @@ program test_move
     call fail_msg("piece placement after unmove_pieces invalid")
   end if
 
-  if (base_fen(board) /= initial_fen) &
+  if (base_fen(board) /= first_fen) &
     call fail_msg("board FEN mismatch after unmove")
 
   call pass_msg()
@@ -161,5 +192,36 @@ program test_move
     call fail_msg("retro_score MATED distance increment failed")
 
   call pass_msg()
+
+
+  ! -------------------------------------------------------------------
+  ! Direct make_move/unmake_move
+  ! -------------------------------------------------------------------
+  call begin_test("make_move/unmake_move at counter limits")
+
+
+  do i = 1, size(cases)
+    call set_fen(board, trim(cases(i)%initial_fen))
+    call board%parse_uci(trim(cases(i)%move_uci), imv)
+    if (imv == 0_MVK) call fail_msg("counter-limit move was not legal")
+  
+    call make_move(board, imv)
+    if (get_fen(board) /= cases(i)%final_fen) then
+      call fail_msg( &
+        "unexpected FEN after "//trim(cases(i)%move_uci)// &
+        "; initial=["//trim(cases(i)%initial_fen)// &
+        "]; expected=["//trim(cases(i)%final_fen)// &
+        "]; actual=["//trim(get_fen(board))//"]")
+    end if
+  
+    call unmake_move(board, imv)
+    if (get_fen(board) /= cases(i)%initial_fen) then
+      call fail_msg("FEN not restored after "//trim(cases(i)%move_uci))
+    end if
+  end do
+
+  call pass_msg()
+
+
 
 end program test_move

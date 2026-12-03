@@ -527,6 +527,57 @@ def test_repetition_and_history(engine_path, **options):
                     ):
                 raise RuntimeError(f'invalid bestmove syntax for nonterminal root: {reply!r}')
 
+def test_counter_overflow(engine_path, **options):
+    cases = (
+        # Halfmove clock reaches its maximum.
+        ("4k3/8/8/8/8/8/8/4K3 w - - 32766 1", "e1f1",
+         "4k3/8/8/8/8/8/8/5K2 b - - 32767 1"),
+
+        # Halfmove clock saturates.
+        ("4k3/8/8/8/8/8/8/4K3 b - - 32767 1", "e8f8",
+         "5k2/8/8/8/8/8/8/4K3 w - - 32767 2"),
+
+        # Capture resets the halfmove clock even at its maximum.
+        ("4k3/8/8/8/8/8/8/4Kq2 w - - 32767 1", "e1f1",
+         "4k3/8/8/8/8/8/8/5K2 b - - 0 1"),
+
+        # Black's move increments the fullmove number to its maximum.
+        ("4k3/8/8/8/8/8/8/4K3 b - - 0 32766", "e8f8",
+         "5k2/8/8/8/8/8/8/4K3 w - - 1 32767"),
+
+        # Black's move saturates the fullmove number.
+        ("4k3/8/8/8/8/8/8/4K3 b - - 0 32767", "e8f8",
+         "5k2/8/8/8/8/8/8/4K3 w - - 1 32767"),
+
+        # White's move leaves the fullmove number unchanged, resets halfmove.
+        ("4k3/8/8/8/8/8/4P3/4K3 w - - 32767 32767", "e2e4",
+         "4k3/8/8/8/4P3/8/8/4K3 b - e3 0 32767"),
+    )
+
+    with Engine(engine_path, **options) as engine:
+        engine.handshake()
+
+        for pos1, move, pos2 in cases:
+            engine.send(f"position fen {pos1} moves {move}")
+            engine.send("isready")
+            engine.expect("readyok")
+
+            snapshot = read_ruhe_state(engine)
+            expected_fen = f"info string ruhe_state fen {pos2}"
+
+            if snapshot[0] != expected_fen:
+                raise RuntimeError(
+                    f"incorrect counters after {move} from {pos1!r}: "
+                    f"expected {expected_fen!r}, received {snapshot[0]!r}"
+                )
+
+            count = int(snapshot[1].split(maxsplit=4)[4])
+            saved_moves = snapshot[2].split()[4:]
+            if count != 1 or saved_moves != [move]:
+                raise RuntimeError(
+                    f"move was not installed correctly: {snapshot!r}"
+                )
+
 
 def test_search_preserves_long_history(engine_path, **options):
     cycle = ["g1f3", "g8f6", "f3g1", "f6g8"]
@@ -1025,6 +1076,7 @@ def main():
              test_batched_commands,
              test_combined_search_limits,
              test_combined_limits_depth_first,
+             test_counter_overflow,
              test_crlf_input,
              test_eof_during_overflow,
              test_eof_during_search,

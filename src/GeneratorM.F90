@@ -970,7 +970,11 @@ contains
 
     ! finalize turn and ply
     self%state%turn = XCOLOR(self%state%turn)
-    self%state%fullmove_number = self%state%fullmove_number + self%state%turn
+    if (self%state%turn == WHITE) then
+      if (self%state%fullmove_number < huge(self%state%fullmove_number)) then
+        self%state%fullmove_number = self%state%fullmove_number + 1_int16
+      end if
+    end if
 
     self%stack%path(self%stack%current_ply) = mv
     call next_ply(self%stack)
@@ -1196,7 +1200,9 @@ contains
     if (PIECE_TYPE(piece) == PAWN .or. captured /= EMPTY) then
       state%halfmove_clock = 0_int16
     else
-      state%halfmove_clock = state%halfmove_clock + 1_int16
+      if (state%halfmove_clock < huge(state%halfmove_clock)) then
+        state%halfmove_clock = state%halfmove_clock + 1_int16
+      end if
     end if
   end subroutine update_state
 
