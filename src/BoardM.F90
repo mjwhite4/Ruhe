@@ -505,6 +505,14 @@ contains
         error stop "set_fen: halfmove clock out of range:"//trim(token)
       end if
 
+      if (counter_value > int(huge(state%halfmove_clock))) then
+        if (present(status_opt)) then
+          status_opt = 7
+          return
+        end if
+        error stop "set_fen: halfmove clock out of range"
+      end if
+
       state%halfmove_clock = int(counter_value, int16)
 
       ! Fullmove number: nonempty decimal integer, one or greater.
@@ -543,6 +551,14 @@ contains
         error stop "set_fen: fullmove number must be positive"//trim(token)
       end if
 
+      if (counter_value > int(huge(state%fullmove_number))) then
+        if (present(status_opt)) then
+          status_opt = 8
+          return
+        end if
+        error stop "set_fen: fullmove number out of range"
+      end if
+
       state%fullmove_number = int(counter_value, int16)
 
       ! finalize the score
@@ -563,7 +579,7 @@ contains
     character(len=147) :: fen
 
     character(len=64 + 7) :: base_str ! up to 64 letters and 7 /
-    character(len=16) :: state_str ! e.g.: w KQkq e6 + (3d + 1SP + 2d)
+    character(len=:), allocatable :: state_str ! e.g.: w KQkq e6 + (3d + 1SP + 2d)
     character(len=1), parameter :: SP = ' '
 
     base_str = self%base_fen()

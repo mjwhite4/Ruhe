@@ -133,12 +133,11 @@ contains
 
     use SquareM, only: SQUARE_NAME
     type(StateT), intent(in) :: state
-    character(len=16) :: str
+    character(len=:), allocatable :: str
     character(len=1) :: turn_str
     character(len=4) :: cs_str
     character(len=2) :: ep_str
-    character(len=2) :: halfmove_clock_str
-    character(len=3) :: fullmove_number_str
+    character(len=6) :: fullmove_number_str, halfmove_clock_str
     character(len=1), parameter :: SP = ' '
 
     turn_str = "w"

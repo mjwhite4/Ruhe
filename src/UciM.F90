@@ -375,20 +375,20 @@ contains
 
     type(BoardT), allocatable :: candidate
     character(len=:), allocatable :: fen, token
-    integer :: itok, fen_status
+    integer :: itok, fen_status, game_history_limit
     integer(kind=MVK) :: mv
 
     ! preserve settings while preparing replacement
     allocate(candidate, source=board)
 
+    game_history_limit = min( &
+            size(candidate%state_sequence), &
+            size(candidate%move_sequence)) - (MAX_PLY - 1)
+
     call next_token(cmd_str, " ", ipos, token)
 
-    if (token /= "startpos" .and. token /= "fen") then
-      call reject_position("expected startpos or fen")
-      return
-
-    elseif (token == "startpos") then
-      call candidate%set_fen(STARTING_FEN, status_opt=fen_status)
+    if (token == "startpos") then
+      fen = STARTING_FEN
 
     elseif (token == "fen") then
       ! FEN has exactly six non-empty items, else Warning
@@ -401,11 +401,15 @@ contains
         end if
         fen = trim(fen)//" "//trim(token)
       end do
-      call candidate%set_fen(trim(fen), status_opt=fen_status)
-      if (fen_status /= 0) then
-        call reject_position("invalid FEN; status="//to_str(fen_status))
-        return
-      end if
+    else
+      call reject_position("expected startpos or fen")
+      return
+    end if
+
+    call candidate%set_fen(trim(fen), status_opt=fen_status)
+    if (fen_status /= 0) then
+      call reject_position("invalid FEN; status="//to_str(fen_status))
+      return
     end if
 
     call next_token(cmd_str, " ", ipos, token) ! for "moves"
@@ -419,14 +423,15 @@ contains
         call next_token(cmd_str, " ", ipos, token)
         if (len_trim(token) == 0) exit ! end of cmd_str
 
-        if (candidate%stack%current_ply >= MAX_PLY) then
-          call reject_position("move history exceeds stack capacity")
+        if (candidate%history_count >= game_history_limit) then
+          call reject_position("move history exceeds supported capacity")
           return
         end if
 
         call candidate%parse_uci(trim(token), mv)
         if (mv /= 0) then
           call candidate%make_move(mv) ! apply move and push state
+          call candidate%stack%reset_movestack() ! position and history intact, ret to ply 1
         else
           call reject_position("illegal or unrecognized move "//trim(token))
           return

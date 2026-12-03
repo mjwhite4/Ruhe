@@ -139,6 +139,26 @@ program test_state
     call fail_msg("no-rights state string output mismatch")
   end if
 
+  st%turn = WHITE
+  st%castling_rights = 15_CSK
+  st%ep_sq = EP_NONE
+  st%halfmove_clock = huge(st%halfmove_clock)
+  st%fullmove_number = huge(st%fullmove_number)
+  print *, get_state_str(st)
+  if (trim(get_state_str(st)) /= "w KQkq - 32767 32767") then
+    call fail_msg("maximum int16 counters string output mismatch")
+  end if
+
+  st%turn = WHITE
+  st%castling_rights = 15_CSK
+  st%ep_sq = EP_NONE
+  st%halfmove_clock = 901_int16
+  st%fullmove_number = 451_int16
+  print *, get_state_str(st)
+  if (trim(get_state_str(st)) /= "w KQkq - 901 451") then
+    call fail_msg("maximum int16 counters string output mismatch")
+  end if
+
   call pass_msg()
 
   ! -------------------------------------------------------------------

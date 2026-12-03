@@ -307,6 +307,75 @@ def test_batched_commands(engine_path, **options):
             engine.expect(reply, deadline)
 
 
+def test_combined_search_limits(engine_path, **options):
+    with Engine(engine_path, **options) as engine:
+        engine.handshake()
+        engine.send("position startpos")
+        engine.send("go depth 20 nodes 1")
+        reply = engine.expect("bestmove")
+
+        if not re.fullmatch(
+                r"bestmove [a-h][1-8][a-h][1-8][qrbn]?"
+                r"(?: ponder [a-h][1-8][a-h][1-8][qrbn]?)?",
+                reply,):
+            raise RuntimeError(f"invalid fallback bestmove: {reply!r}")
+
+        # A fresh search must clear the previous interruption and budget.
+        engine.send("isready")
+        engine.expect("readyok")
+
+        # record the output position
+        start = len(engine.lines)
+
+        engine.send("go depth 3")
+        reply = engine.expect("bestmove")
+
+        if not re.fullmatch(
+                r"bestmove [a-h][1-8][a-h][1-8][qrbn]?"
+                r"(?: ponder [a-h][1-8][a-h][1-8][qrbn]?)?",
+                reply,):
+            raise RuntimeError(f"invalid bestmove after limited search: {reply!r}")
+
+        # prove that depth 3 completes, by examining info depth outputs
+        completed_depths = []
+
+        for line in engine.lines[start:]:
+            match = re.match(r"^info depth (\d+)(?:\s|$)", line.strip())
+            if match:
+                completed_depths.append(int(match.group(1)))
+
+        if 3 not in completed_depths:
+            raise RuntimeError(
+                "search after node exhaustion did not report completed depth 3"
+            )
+
+
+def test_combined_limits_depth_first(engine_path, **options):
+    with Engine(engine_path, **options) as engine:
+        engine.handshake()
+        engine.send("position startpos")
+
+        start = len(engine.lines)
+        engine.send("go depth 2 nodes 1000000")
+        reply = engine.expect("bestmove")
+
+        if not re.fullmatch(
+                r"bestmove [a-h][1-8][a-h][1-8][qrbn]?"
+                r"(?: ponder [a-h][1-8][a-h][1-8][qrbn]?)?",
+                reply,):
+            raise RuntimeError(f"invalid bestmove: {reply!r}")
+
+        depths = []
+        for line in engine.lines[start:]:
+            match = re.match(r"^info depth (\d+)(?:\s|$)", line.strip())
+            if match:
+                depths.append(int(match.group(1)))
+
+        if not depths or max(depths) != 2:
+            raise RuntimeError(f"expected completed depth 2, received depths {depths!r}")
+
+
+
 def test_fragmented_command(engine_path, **options):
     with Engine(engine_path, **options) as engine:
         engine.handshake()
@@ -349,8 +418,8 @@ def test_eof_during_search(engine_path, **options):
 
 
 def test_history_capacity(engine_path, **options):
-    # Current MAX_PLY is 100; the initial position occupies ply 1.
-    max_history = 99
+    # 1000 history replies minus 99 reserved for search.; the initial position occupies ply 1.
+    max_history = 901
     cycle = ["g1f3", "g8f6", "f3g1", "f6g8"]
     moves = (cycle * ((max_history + 4) // 4))[:max_history + 1]
 
@@ -375,7 +444,7 @@ def test_history_capacity(engine_path, **options):
         engine.send("position startpos moves " + " ".join(moves))
         engine.expect(
             "info string rejected position command; "
-            "move history exceeds stack capacity"
+            "move history exceeds supported capacity"
         )
         engine.send("isready")
         engine.expect("readyok")
@@ -459,6 +528,53 @@ def test_repetition_and_history(engine_path, **options):
                 raise RuntimeError(f'invalid bestmove syntax for nonterminal root: {reply!r}')
 
 
+def test_search_preserves_long_history(engine_path, **options):
+    cycle = ["g1f3", "g8f6", "f3g1", "f6g8"]
+    moves = cycle * 25 + ["e2e4"] # 100 knight ply, plus one pawn ply
+
+    with Engine(engine_path, **options) as engine:
+        engine.handshake()
+
+        engine.send("position startpos moves " + " ".join(moves))
+        engine.send("isready")
+        engine.expect("readyok")
+
+        saved = read_ruhe_state(engine)
+
+        # Each line has four prefix words, followed by its value.
+        saved_count = int(saved[1].split(maxsplit=4)[4])
+        saved_moves = saved[2].split()[4:]
+        saved_nlines = len(engine.lines)
+
+        if saved_count != 101:
+            raise RuntimeError(
+                f"unexpected saved history: count={saved_count}, moves={saved_moves!r}"
+            )
+
+        engine.send("go depth 3")
+        reply = engine.expect("bestmove")
+
+        if not re.fullmatch(
+            r"bestmove [a-h][1-8][a-h][1-8][qrbn]?"
+            r"(?: ponder [a-h][1-8][a-h][1-8][qrbn]?)?",
+            reply.strip(),
+        ):
+            raise RuntimeError(f"invalid long-history bestmove: {reply!r}")
+
+        actual = read_ruhe_state(engine)
+
+        if actual != saved:
+            raise RuntimeError("search changed the root position or history")
+
+        if not any(
+            re.match(r"^info depth 3(?:\s|$)", line.strip())
+            for line in engine.lines[saved_nlines:]
+        ):
+            raise RuntimeError(
+                "long-history search did not complete depth 3"
+            )
+
+
 def test_unknown_command_recovery(engine_path, **options):
     with Engine(engine_path, **options) as engine:
         engine.handshake()
@@ -476,74 +592,6 @@ def test_unknown_command_recovery(engine_path, **options):
                 r"(?: ponder [a-h][1-8][a-h][1-8][qrbn]?)?",
                 reply,):
             raise RuntimeError(f"invalid bestmove after unknown command: {reply!r}")
-
-
-def test_combined_search_limits(engine_path, **options):
-    with Engine(engine_path, **options) as engine:
-        engine.handshake()
-        engine.send("position startpos")
-        engine.send("go depth 20 nodes 1")
-        reply = engine.expect("bestmove")
-
-        if not re.fullmatch(
-                r"bestmove [a-h][1-8][a-h][1-8][qrbn]?"
-                r"(?: ponder [a-h][1-8][a-h][1-8][qrbn]?)?",
-                reply,):
-            raise RuntimeError(f"invalid fallback bestmove: {reply!r}")
-
-        # A fresh search must clear the previous interruption and budget.
-        engine.send("isready")
-        engine.expect("readyok")
-
-        # record the output position
-        start = len(engine.lines)
-
-        engine.send("go depth 3")
-        reply = engine.expect("bestmove")
-
-        if not re.fullmatch(
-                r"bestmove [a-h][1-8][a-h][1-8][qrbn]?"
-                r"(?: ponder [a-h][1-8][a-h][1-8][qrbn]?)?",
-                reply,):
-            raise RuntimeError(f"invalid bestmove after limited search: {reply!r}")
-
-        # prove that depth 3 completes, by examining info depth outputs
-        completed_depths = []
-
-        for line in engine.lines[start:]:
-            match = re.match(r"^info depth (\d+)(?:\s|$)", line.strip())
-            if match:
-                completed_depths.append(int(match.group(1)))
-
-        if 3 not in completed_depths:
-            raise RuntimeError(
-                "search after node exhaustion did not report completed depth 3"
-            )
-
-
-def test_combined_limits_depth_first(engine_path, **options):
-    with Engine(engine_path, **options) as engine:
-        engine.handshake()
-        engine.send("position startpos")
-
-        start = len(engine.lines)
-        engine.send("go depth 2 nodes 1000000")
-        reply = engine.expect("bestmove")
-
-        if not re.fullmatch(
-                r"bestmove [a-h][1-8][a-h][1-8][qrbn]?"
-                r"(?: ponder [a-h][1-8][a-h][1-8][qrbn]?)?",
-                reply,):
-            raise RuntimeError(f"invalid bestmove: {reply!r}")
-
-        depths = []
-        for line in engine.lines[start:]:
-            match = re.match(r"^info depth (\d+)(?:\s|$)", line.strip())
-            if match:
-                depths.append(int(match.group(1)))
-
-        if not depths or max(depths) != 2:
-            raise RuntimeError(f"expected completed depth 2, received depths {depths!r}")
 
 
 def test_rejected_go_recovery(engine_path, **options):
@@ -990,6 +1038,7 @@ def main():
              test_rejected_go_recovery,
              test_rejected_position_recovery,
              test_repetition_and_history,
+             test_search_preserves_long_history,
              test_stop_and_restart,
              test_unknown_command_recovery,
              )
