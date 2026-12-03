@@ -64,9 +64,8 @@ contains
     type(SearchResultT), intent(out) :: search_out
     logical, intent(in), optional :: poll_input_opt
 
-    integer :: nmoves
-
-    integer :: depth, ix1, ply
+    character(len=4) :: score_kind
+    integer :: depth, ix1, mate_plies, nmoves, ply, reported_score
     integer(int64) :: nnodes
     integer(EVK) :: score
     integer(MVK) :: move
@@ -124,12 +123,25 @@ contains
       search_out%score = score
       search_out%valid = .true.
 
-      ! progress report; score/PV reporting separately
-      write (output_unit, '(a,i0,a,i0,a,i0,a,a)') &
-        "info depth ", depth, " nodes ", board%search%node_count, &
+      ! Convert the completed root score to UCI units.
+      reported_score = int(score)
+      score_kind = "cp"
+
+      if (abs(reported_score) >= int(MATE) - MAX_PLY .and. &
+          abs(reported_score) <= int(MATE)) then
+        score_kind = "mate"
+        mate_plies = int(MATE) - abs(reported_score)
+        reported_score = sign((mate_plies + 1)/2, int(score))
+      end if
+
+      write(output_unit, '(a,i0,a,a,3(a,i0),a,a)') &
+        "info depth ", depth, &
+        " score ", trim(score_kind), &
+        " ", reported_score, &
+        " nodes ", board%search%node_count, &
         " time ", elapsed_time_ms(board%search), &
         " pv ", trim(get_uci(move))
-      flush (output_unit)
+      flush(output_unit)
 
       ! Capacity is independent of the requested depth or infinite mode.
       ! Preserve the completed result and keep servicing input until stopped.

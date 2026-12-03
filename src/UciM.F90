@@ -337,6 +337,9 @@ contains
         case ("quit", "q", "exit", "end", "bye") !! @brief quit
           quit_requested = .true.
 
+        case ("stop") !! No active search;
+          !! nothing to stop, silently ignore
+
         case default
           write (error_unit, "(a)") &
             ">>> Command not recognized:"//trim(token)//"<<<", &
