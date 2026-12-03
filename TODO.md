@@ -81,6 +81,12 @@ covered.
 - [x] Validate and round-trip FEN counters through the int16 limit;
   saturate move-counter increments and verify pawn/capture resets
   and exact restoration on undo.
+- [ ] Run Fastchess compliance checks against debug and release builds;
+  investigate findings and retain results.
+- [ ] Execute all 126 supplied perft positions at depths 1–3, checking
+  exact int64 counts and root restoration.
+- [ ] Add deeper EPD perft coverage to the optional slow suite.
+- [ ] Run controlled Fastchess matches with saved PGNs and protocol logs.
 
 ## Hashing and provenance
 
