@@ -16,11 +16,66 @@
 !-
 program test_perft
 
-  use, intrinsic :: iso_fortran_env, only: int64
-  use TestUtilsM, only: assert_perft, begin_suite
+  use, intrinsic :: iso_fortran_env, only: int64, iostat_end
+  use StringUtilsM, only: next_token, to_str
+  use TestUtilsM, only: assert_perft, &
+                        begin_suite, begin_test, pass_msg, fail_msg
   implicit none
 
+  character(len=4096) :: epd_line
+  character(len=:), allocatable :: fen, token
+  integer, parameter :: PERFT_UNIT = 10
+  integer :: depth, ios, irec, itok
+  integer(int64) :: expected_nnodes
+
   call begin_suite("test_perft")
+
+  open (unit=PERFT_UNIT, file="./test/data/perft.epd", status="old", iostat=ios)
+  if (ios /= 0) &
+    call fail_msg("failed to find/open perft.epd")
+
+  ! track record number for error and information messages
+  irec = 0
+  do
+    ! read whole line, handle EOF/ERR status
+    read (unit=PERFT_UNIT, fmt="(a)", iostat=ios) epd_line
+    irec = irec + 1
+    if (ios == iostat_end) exit
+    if (ios /= 0) call fail_msg("error reading perft.epd, irec="//to_str(irec))
+
+    ! parse as fen, plus triples of "D", depth, and expected_nnodes
+    itok = 1
+    call next_token(epd_line, ";", itok, token)
+
+    ! skip any blank lines
+    if (token == "") cycle
+    fen = trim(token)
+    do
+      call next_token(epd_line, ";", itok, token)
+      token = trim(adjustl(token))
+      if (token == "") exit
+      if (token(1:1) /= "D") &
+        error stop "expected D in perft.epd, irec="//to_str(irec)//": "//token
+      read (unit=token(2:), fmt=*, iostat=ios) depth, expected_nnodes
+
+      ! remove missing depth/expected_nnodes, ensure depth>0, and expected_nnodes>=0
+      if (ios /= 0 .or. depth <= 0 .or. expected_nnodes < 0) &
+        error stop "invalid depth/count in perft.epd, irec="//to_str(irec)
+      ! TODO check for duplicate depths?
+      ! TODO check for missing depths?
+      ! TODO check for characters beyond the second integer?
+
+      ! perform perft test at depth and compare expected_nnodes
+      call assert_perft( &
+        "perft.epd, irec="//to_str(irec), &
+        fen, &
+        depth, &
+        expected_nnodes, &
+        breakdown_opt=.false.)
+    end do
+  end do
+
+  close (unit=PERFT_UNIT)
 
   ! Perft 1: Standard Starting Position
   call assert_perft( &
