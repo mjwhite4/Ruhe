@@ -1011,6 +1011,67 @@ def test_promotion_output(engine_path, **options):
             )
 
 
+def test_search_score_output(engine_path, **options):
+    cases = (
+        (
+            "ordinary position",
+            "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+            "cp",
+            None,
+        ),
+        (
+            "mate in one",
+            "7k/8/5KQ1/8/8/8/8/8 w - - 0 1",
+            "mate",
+            1,
+        ),
+    )
+
+    with Engine(engine_path, **options) as engine:
+        engine.handshake()
+
+        for name, fen, expected_kind, expected_value in cases:
+            engine.send("position fen " + fen)
+            engine.send("isready")
+            engine.expect("readyok")
+            start = len(engine.lines)
+
+            engine.send("go depth 1")
+            engine.expect("bestmove")
+
+            scores = []
+            for line in engine.lines[start:]:
+                line = line.strip()
+                if not re.match(r"^info depth 1(?:\s|$)", line):
+                    continue
+
+                match = re.search(
+                    r"\bscore (cp|mate) (-?\d+)(?=\s|$)",
+                    line,
+                )
+                if match:
+                    scores.append(
+                        (match.group(1), int(match.group(2)))
+                    )
+
+            if len(scores) != 1:
+                raise RuntimeError(
+                    f"{name}: expected one depth-one score, "
+                    f"received {scores!r}"
+                )
+
+            kind, value = scores[0]
+            if kind != expected_kind:
+                raise RuntimeError(
+                    f"{name}: expected {expected_kind}, received {scores[0]!r}"
+                )
+
+            if expected_value is not None and value != expected_value:
+                raise RuntimeError(
+                    f"{name}: expected {expected_kind} {expected_value}, "
+                    f"received {kind} {value}"
+                )
+
 def test_stop_and_restart(engine_path, **options):
     with Engine(engine_path, **options) as engine:
         engine.handshake()
@@ -1091,6 +1152,7 @@ def main():
              test_rejected_position_recovery,
              test_repetition_and_history,
              test_search_preserves_long_history,
+             test_search_score_output,
              test_stop_and_restart,
              test_unknown_command_recovery,
              )
