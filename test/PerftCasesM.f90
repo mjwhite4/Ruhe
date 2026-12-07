@@ -49,6 +49,9 @@ contains
 
   subroutine check_perft_parser()
 
+    integer :: status
+    character(len=:), allocatable :: message
+
     ! fen dialect (legacy)
     character(len=*), parameter :: epd1 = &
       '4k3/8/8/8/8/8/8/4K3 w - - 7 12 ;D1 5 ;D2 25'
@@ -57,6 +60,15 @@ contains
     character(len=*), parameter :: epd2 = &
       '4k3/8/8/8/8/8/8/4K3 w - - D1 5; D2 25; hmvc 7; fmvn 12; id "a;b";'
 
+    character(len=*), parameter :: epd_hmvc = &
+      '4k3/8/8/8/8/8/8/4K3 w - - 7 12 ; D1 5; hmvc 0; fmvn 12; id "conflicting hmvc";'
+    character(len=*), parameter :: epd_fmvn = &
+      '4k3/8/8/8/8/8/8/4K3 w - - 7 12 ; D1 5; hmvc 7; fmvn 11; id "conflicting fmvn";'
+    character(len=*), parameter :: epd_empty = &
+      '4k3/8/8/8/8/8/8/4K3 w - - 7 12 ; D1 5; hmvc 7; fmvn 12;; id "empty operation";'
+    character(len=*), parameter :: epd_malformed = &
+      '4k3/8/8/8/8/8/8/4K3 w - - 7 1. ; D1 5; hmvc 7; fmvn 12; id "malformed number";'
+
     ! reference values
     character(len=*), parameter :: ref_fen = &
       '4k3/8/8/8/8/8/8/4K3 w - - 7 12'
@@ -64,17 +76,27 @@ contains
     integer(int64), parameter :: ref_nodes(2) = [5_int64, 25_int64]
 
     type(PerftCaseT), dimension(:), allocatable :: &
-      cases1, cases2
+            cases, cases1, cases2
     integer :: i
 
-    allocate(cases1(0), cases2(0))
+    allocate(cases(0), cases1(0), cases2(0))
 
-    call parse_perft_record(epd1, 1, cases1)
+    ! record_cases is usable only when status == 0
+
+    call parse_perft_record(epd1, 1, cases1, status, message)
+    if (status /= 0) then
+      call fail_msg("valid legacy record rejected: "//message)
+      return
+    end if
     if (size(cases1) /= 2) then
       call fail_msg("expected two cases for epd1="//trim(epd1))
     end if
 
-    call parse_perft_record(epd2, 2, cases2)
+    call parse_perft_record(epd2, 2, cases2, status, message)
+    if (status /= 0) then
+      call fail_msg("valid EPD record rejected: "//message)
+      return
+    end if
     if (size(cases2) /= 2) then
       call fail_msg("expected two cases for epd2="//trim(epd2))
     end if
@@ -100,6 +122,48 @@ contains
       end if
     end do
 
+    !--------------------------------------------------------------------------
+    ! rejection of duplicate perft depth
+    !--------------------------------------------------------------------------
+
+    call parse_perft_record( &
+      '4k3/8/8/8/8/8/8/4K3 w - - D1 5; D1 5;', &
+      3, cases1, status, message)
+
+    if (status == 0) then
+      call fail_msg("duplicate perft depth was accepted")
+    end if
+
+    ! more rejections of unexpected handling
+
+    if (index(message, "duplicate depth") == 0) then
+      call fail_msg("unexpected duplicate-depth diagnostic: "//message)
+    end if
+
+    call parse_perft_record(epd_hmvc, 4, cases, status, message)
+    if (status == 0) call fail_msg("conflicting hmvc was accepted")
+    if (index(message, "conflicting halfmove clock") == 0) then
+      call fail_msg("unexpected hmvc diagnostic: "//message)
+    end if
+    
+    call parse_perft_record(epd_fmvn, 5, cases, status, message)
+    if (status == 0) call fail_msg("conflicting fmvn was accepted")
+    if (index(message, "conflicting fullmove number") == 0) then
+      call fail_msg("unexpected fmvn diagnostic: "//message)
+    end if
+    
+    call parse_perft_record(epd_empty, 6, cases, status, message)
+    if (status == 0) call fail_msg("empty operation was accepted")
+    if (index(message, "empty operation") == 0) then
+      call fail_msg("unexpected empty-operation diagnostic: "//message)
+    end if
+    
+    call parse_perft_record(epd_malformed, 7, cases, status, message)
+    if (status == 0) call fail_msg("malformed fullmove number was accepted")
+    if (index(message, "non-digits") == 0 .or. &
+        index(message, "fullmove number") == 0) then
+      call fail_msg("unexpected malformed-number diagnostic: "//message)
+    end if
   end subroutine check_perft_parser
 
 
@@ -110,11 +174,19 @@ contains
     integer(int64), intent(in) :: node_limit
     logical, intent(in) :: run_all
 
+    integer :: parse_status
+    character(len=:), allocatable :: parse_message
+
     type(PerftCaseT), dimension(:), allocatable :: cases
 
     call begin_suite("test_perft "//path)
 
-    call read_perft_cases(path, cases)
+    call read_perft_cases(path, cases, parse_status, parse_message)
+
+    if (parse_status /= 0) then
+      call fail_msg(parse_message)
+      return
+    end if
 
     call run_perft_cases(cases, node_limit, run_all)
 
@@ -122,10 +194,12 @@ contains
 
 
   ! @brief open file, read complete records, skip comment lines, supply line numbers
-  subroutine read_perft_cases(path, cases)
+  subroutine read_perft_cases(path, cases, parse_status, parse_message)
 
     character(len=*), intent(in) :: path
     type(PerftCaseT), dimension(:), allocatable, intent(out) :: cases
+    integer, intent(out) :: parse_status
+    character(len=:), allocatable, intent(out) :: parse_message
 
     type(PerftCaseT), dimension(:), allocatable :: record_cases
     character(len=4096) :: line
@@ -142,33 +216,47 @@ contains
     ! track the source_line number for error and information messages
     source_line = 0
     allocate(cases(0))
+    parse_status = 0
+    parse_message = ""
 
     do
       ! read whole line, handle EOF/ERR status
       read (unit=unit, fmt="(a)", iostat=ios) line
       source_line = source_line + 1
       if (ios == iostat_end) exit
-      if (ios /= 0) &
-        call fail_msg("error reading: "//trim(path)//", source_line="// &
-          trim(to_str(source_line)))
+      if (ios /= 0) then
+        parse_status = 1
+        parse_message = "error reading: "//trim(path)//", source_line="// &
+          trim(to_str(source_line))
+        close(unit=unit)
+        return
+      end if
 
       line = adjustl(line)
       if (len_trim(line) == 0) cycle
       if (line(1:1) == "#") cycle
 
-      call parse_perft_record(trim(line), source_line, record_cases)
+      call parse_perft_record(trim(line), source_line, record_cases, &
+        parse_status, parse_message)
+
+      if (parse_status /= 0) then
+        call fail_msg(trim(path)//": "//parse_message)
+        return
+      end if
       cases = [cases, record_cases]
     end do
 
     close(unit=unit)
-    if (size(cases) == 0) &
-      call fail_msg("no perft cases found in "//trim(path))
+    if (size(cases) == 0) then
+      parse_status = 1
+      parse_message = "no perft cases found in "//trim(path)
+    end if
 
   end subroutine read_perft_cases
 
 
-  ! @brief validate FEN fileds and D depth count operations, one case per operation, no search
-  subroutine parse_perft_record(line, source_line, record_cases)
+  ! @brief validate FEN fields and D depth count operations, one case per operation, no search
+  subroutine parse_perft_record(line, source_line, record_cases, status, message)
 
     ! Supported input:
     !   Four-field EPD with D<n>, hmvc, fmvn, and id operations.
@@ -184,7 +272,9 @@ contains
 
     character(len=*), intent(in) :: line
     integer, intent(in) :: source_line
-    type(PerftCaseT), dimension(:), allocatable, intent(out) :: record_cases
+    type(PerftCaseT), allocatable, intent(out) :: record_cases(:)
+    integer, intent(out) :: status
+    character(len=:), allocatable, intent(out) :: message
 
     type(StateT) :: counter_limits
     integer :: depth, fmvn, hmvc, ifield, iop, itok, operations_start, &
@@ -193,12 +283,14 @@ contains
     character(len=:), allocatable :: case_name, fen, field, id
     type(StringT), allocatable :: fen_fields(:)
     logical :: at_end, is_fen_dialect, seen_fmvn, seen_hmvc, seen_id
+    character(len=1) :: TAB = achar(9)
 
     type(EpdOperationT) :: epd_op
     type(EpdOperationT), allocatable :: epd_ops(:)
 
+    status = 0
+    message = ""
     allocate(record_cases(0))
-    allocate(fen_fields(0), epd_ops(0))
 
     itok = 1
     is_fen_dialect = .false.
@@ -207,13 +299,18 @@ contains
     seen_id = .false.
     fmvn = 1
     hmvc = 0
+    id = ""
+    allocate(fen_fields(0), epd_ops(0))
 
     ! parse four initial position fields, then fields five and six if the fifth is numeric
     do ifield=1,6
       call next_token(line, " ", itok, field)
       field = trim(adjustl(field))
-      if (field == "") &
-        call fail_msg("missing FEN at line "//trim(to_str(source_line)))
+      if (field == "") then
+        status = 1
+        message = "missing FEN at line "//trim(to_str(source_line))
+        return
+      end if
 
       if (ifield <= 4) fen_fields = [fen_fields, StringT(field)]
 
@@ -231,7 +328,8 @@ contains
         is_fen_dialect = .true.
         call parse_decimal_int64(field, hmvc_value, &
           0_int64, int(huge(counter_limits%halfmove_clock), int64), &
-          "halfmove clock at line "//trim(to_str(source_line)))
+          "halfmove clock at line "//trim(to_str(source_line)), status, message)
+        if (status /= 0) return
         seen_hmvc = .true.
         hmvc = int(hmvc_value)
       end if
@@ -239,7 +337,8 @@ contains
       if (ifield == 6) then
         call parse_decimal_int64(field, fmvn_value, &
           1_int64, int(huge(counter_limits%fullmove_number), int64), &
-          "fullmove number at line "//trim(to_str(source_line)))
+          "fullmove number at line "//trim(to_str(source_line)), status, message)
+        if (status /= 0) return
         seen_fmvn = .true.
         fmvn = int(fmvn_value)
       end if
@@ -249,7 +348,7 @@ contains
       ! Skip whitespace before the optional legacy separator.
       do while (itok <= len_trim(line))
         if (line(itok:itok) /= " " .and. &
-            line(itok:itok) /= achar(9)) exit
+            line(itok:itok) /= TAB) exit
         itok = itok + 1
       end do
 
@@ -258,30 +357,30 @@ contains
       end if
     end if
 
-    id = ""
     do
       call next_epd_operation(line, itok, field, at_end, operation_status)
 
       if (operation_status /= 0) then
-        call fail_msg( &
-          "invalid EPD operation at line "//trim(to_str(source_line))// &
-          "; scanner status="//trim(to_str(operation_status)))
+        status = 1
+        message = "invalid EPD operation at line "//trim(to_str(source_line))// &
+          "; scanner status="//trim(to_str(operation_status))
         return
       end if
 
       if (at_end) exit
 
       if (len(field) == 0) then
-        call fail_msg("empty operation at line "//trim(to_str(source_line)))
+        status = 1
+        message = "empty operation at line "//trim(to_str(source_line))
         return
       end if
 
-      separator_pos = scan(field, " "//achar(9))
+      separator_pos = scan(field, " "//TAB)
 
       if (separator_pos == 0) then
-        call fail_msg( &
-          "missing operation operand at line "//trim(to_str(source_line))// &
-          "; operation=["//field//"]")
+        status = 1
+        message = "missing operation operand at line "//trim(to_str(source_line))// &
+          "; operation=["//field//"]"
         return
       end if
 
@@ -292,11 +391,14 @@ contains
       if (epd_op%opcode == "hmvc") then
         call parse_decimal_int64(epd_op%operand, hmvc_value, &
           0_int64, int(huge(counter_limits%halfmove_clock), int64), &
-          "halfmove clock at line "//trim(to_str(source_line)))
+          "halfmove clock at line "//trim(to_str(source_line)), status, message)
+        if (status /= 0) return
         if (seen_hmvc) then
           if (hmvc_value /= int(hmvc, int64)) then
-            call fail_msg("conflicting halfmove clock at line "// &
-              trim(to_str(source_line)))
+            status = 1
+            message = "conflicting halfmove clock at line "// &
+              trim(to_str(source_line))
+            return
           end if
         end if
         seen_hmvc = .true.
@@ -308,11 +410,14 @@ contains
       if (epd_op%opcode == "fmvn") then
         call parse_decimal_int64(epd_op%operand, fmvn_value, &
           1_int64, int(huge(counter_limits%fullmove_number), int64), &
-          "fullmove number at line "//trim(to_str(source_line)))
+          "fullmove number at line "//trim(to_str(source_line)), status, message)
+        if (status /= 0) return
         if (seen_fmvn) then
           if (fmvn_value /= int(fmvn, int64)) then
-            call fail_msg("conflicting fullmove number at line "// &
-              trim(to_str(source_line)))
+            status = 1
+            message = "conflicting fullmove number at line "// &
+              trim(to_str(source_line))
+            return
           end if
         end if
         seen_fmvn = .true.
@@ -322,12 +427,28 @@ contains
 
       ! fetch id
       if (epd_op%opcode == "id") then
-        if (seen_id) call fail_msg("duplicate id")
+        if (seen_id) then
+          status = 1
+          message = "duplicate id"
+          return
+        end if
         epd_op%operand = trim(adjustl(epd_op%operand))
 
-        if (len(epd_op%operand) < 2) call fail_msg("invalid quoted id")
-        if (epd_op%operand(1:1) /= '"') call fail_msg("invalid quoted id")
-        if (epd_op%operand(len(epd_op%operand):) /= '"') call fail_msg("invalid quoted id")
+        if (len(epd_op%operand) < 2) then
+          status = 1
+          message = "invalid quoted id"
+          return
+        end if
+        if (epd_op%operand(1:1) /= '"') then
+          status = 1
+          message = "invalid quoted id"
+          return
+        end if
+        if (epd_op%operand(len(epd_op%operand):) /= '"') then
+          status = 1
+          message = "invalid quoted id"
+          return
+        end if
 
         id = epd_op%operand(2:len(epd_op%operand)-1)
         seen_id = .true.
@@ -353,28 +474,34 @@ contains
 
       ! ensure depth key has leading "D"...
       if (len(epd_op%opcode) < 2) then
-        call fail_msg("expected D<digits> at line "//trim(to_str(source_line)))
+        status = 1
+        message = "expected D<digits> at line "//trim(to_str(source_line))
         return
       end if
 
       if (epd_op%opcode(1:1) /= "D") then
-        call fail_msg("unsupported opration ["//epd_op%opcode// &
-          "] at line "//trim(to_str(source_line)))
+        status = 1
+        message = "unsupported opration ["//epd_op%opcode// &
+          "] at line "//trim(to_str(source_line))
         return
       end if
 
       call parse_decimal_int64(epd_op%opcode(2:), depth_value, &
         1_int64, int(huge(depth), int64), &
-        "perft depth at line "//trim(to_str(source_line)))
+        "perft depth at line "//trim(to_str(source_line)), status, message)
+      if (status /= 0) return
       depth = int(depth_value)
 
       if (any(record_cases%depth == depth)) then
-        call fail_msg("duplicate depth at line "//trim(to_str(source_line)))
+        status = 1
+        message = "duplicate depth at line "//trim(to_str(source_line))
+        return
       end if
 
       call parse_decimal_int64(epd_op%operand, expected_nodes, &
         0_int64, huge(0_int64), &
-        "perft node count at line "//trim(to_str(source_line)))
+        "perft node count at line "//trim(to_str(source_line)), status, message)
+      if (status /= 0) return
 
       if (len_trim(id) == 0) then
         case_name="EPD"// &
@@ -390,45 +517,55 @@ contains
     end do
 
     if (size(record_cases) == 0) then
-      call fail_msg("no depth/count cases at line "//trim(to_str(source_line)))
+      status = 1
+      message = "no depth/count cases at line "//trim(to_str(source_line))
     end if
   end subroutine  parse_perft_record
 
 
   ! @brief helper parse deimal integer, enforce inclusive bounds
-  subroutine parse_decimal_int64(str, val, min_val, max_val, context)
+  subroutine parse_decimal_int64(str, val, min_val, max_val, context, status, message)
 
     character(len=*), intent(in) :: str, context
     integer(int64), intent(out) :: val
     integer(int64), intent(in) :: min_val, max_val
+    integer, intent(out) :: status
+    character(len=:), allocatable, intent(out) :: message
 
     character(len=:), allocatable :: text
     integer :: ios
 
+    status = 0
+    message = ""
+    val = 0_int64
+
     text = trim(adjustl(str))
 
     if (len(text) == 0) then
-      call fail_msg("empty numeric value: "//context)
+      status = 1
+      message = "empty numeric value: "//context
       return
     end if
 
     !! require nonempty string to contain only decimal digits [0-9]
     if (verify(text, "0123456789") /= 0) then
-      call fail_msg("non-digits in numeric value ["//text//"]: "//context)
+      status = 1
+      message = "non-digits in numeric value ["//text//"]: "//context
       return
     end if
 
     read(text, *, iostat=ios) val
     if (ios /= 0) then
-      call fail_msg("numeric value exceeds int64 range ["//text//"]: "//context)
+      status = 1
+      message = "numeric value exceeds int64 range ["//text//"]: "//context
       return
     end if
 
     if (val < min_val .or. val > max_val) then
-      call fail_msg( &
-        "numeric value ["//text//"] outside ["// &
+      status = 1
+      message = "numeric value ["//text//"] outside ["// &
         trim(to_str(min_val))//", "// &
-        trim(to_str(max_val))//"]: "//context)
+        trim(to_str(max_val))//"]: "//context
       return
     end if
 
@@ -447,7 +584,7 @@ contains
       YELLOW = achar(27)//"[33m", &
       RESET = achar(27)//"[0m"
 
-    print "(a,i0,a)", "Parsed: ", size(cases), "cases"
+    print "(a,i0,a)", "Parsed: ", size(cases), " cases"
     npassed = 0
     nskipped = 0
     do icase = 1, size(cases)
@@ -471,7 +608,7 @@ contains
         cases(icase)%breakdown)
       npassed = npassed + 1
     end do
-    print "(a,i0,a,i0)", "Passed: ", npassed, "; skipped: ", nskipped
+    print "(a,i0,a,i0)", "Passed: ", npassed, "; Skipped: ", nskipped
 
   end subroutine run_perft_cases
 
