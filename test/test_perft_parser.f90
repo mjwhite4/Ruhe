@@ -16,16 +16,18 @@
 !-
 program test_perft_parser
 
-  use PerftCasesM, only: check_perft_parser
+  use PerftCasesM, only: check_bounded_record_reader, check_perft_parser
   use TestUtilsM, only: begin_suite, begin_test, pass_msg
   implicit none
 
   call begin_suite("test_perft_parser")
 
   call begin_test("EPD position and operation parser")
-
   call check_perft_parser()
+  call pass_msg()
 
+  call begin_test("bounded record reader")
+  call check_bounded_record_reader()
   call pass_msg()
 
 end program test_perft_parser

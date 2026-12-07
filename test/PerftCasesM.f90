@@ -16,7 +16,7 @@
 !-
 module PerftCasesM
 
-  use, intrinsic :: iso_fortran_env, only: int64, iostat_end
+  use, intrinsic :: iso_fortran_env, only: int64, iostat_end, iostat_eor
   use StringUtilsM, only: next_token, next_epd_operation, to_str
   use TestUtilsM, only: assert_perft, begin_suite, begin_test, pass_msg, fail_msg
   implicit none
@@ -25,6 +25,7 @@ module PerftCasesM
 
   public :: &
     check_perft_parser, &
+    check_bounded_record_reader, &
     run_perft_cases_from_file
 
   type :: StringT
@@ -46,6 +47,91 @@ module PerftCasesM
   end type EpdOperationT
 
 contains
+
+
+  subroutine check_bounded_record_reader()
+
+    integer :: unit, status
+    character(len=4096) :: line
+    character(len=:), allocatable :: message
+
+    open(newunit=unit, status="scratch", form="formatted", &
+      action="readwrite")
+
+    write(unit, "(a)") repeat("x", 4095)
+    write(unit, "(a)") repeat("x", 4096)
+    write(unit, "(a)") repeat("x", 4097)
+    rewind(unit)
+
+    call read_bounded_record(unit, line, status, message)
+    if (status /= 0) then
+      call fail_msg("4095-character record rejected: "//message)
+    end if
+    if (line /= repeat("x", 4095)//" ") then
+      call fail_msg("4095-character record read incorrectly")
+    end if
+
+    call read_bounded_record(unit, line, status, message)
+    if (status /= 0) then
+      call fail_msg("4096-character record rejected: "//message)
+    end if
+    if (line /= repeat("x", 4096)) then
+      call fail_msg("4096-character record read incorrectly")
+    end if
+
+    call read_bounded_record(unit, line, status, message)
+    if (status == 0) then
+      call fail_msg("4097-character record accepted")
+    end if
+    if (index(message, "record exceeds") == 0) then
+      call fail_msg("unexpected oversized-record diagnostic: "//message)
+    end if
+
+    close(unit=unit)
+
+    ! empty record must succeed
+
+    open(newunit=unit, status="scratch", form="formatted", &
+      action="readwrite")
+
+    write(unit, "(a)") ""
+    rewind(unit)
+
+    call read_bounded_record(unit, line, status, message)
+
+    if (status /= 0) then
+      call fail_msg("empty record read caused unexpected error: "//message)
+    end if
+    if (line /= "") then
+      call fail_msg("empty record returned nonblank content")
+    end if
+    if (message /= "") then
+      call fail_msg("empty record returned an unexpected diagnostic: "//message)
+    end if
+
+    close(unit=unit)
+
+    ! 4097 spaces must be rejected
+
+    open(newunit=unit, status="scratch", form="formatted", &
+      action="readwrite")
+
+    write(unit, "(a)") repeat(" ", 4097)
+    rewind(unit)
+
+    call read_bounded_record(unit, line, status, message)
+
+    if (status == 0) then
+      call fail_msg("record of 4097 spaces incorrectly accepted")
+    end if
+    if (index(message, "record exceeds") == 0) then
+      call fail_msg("unexpected oversized-record diagnostic: "//message)
+    end if
+
+    close(unit=unit)
+
+  end subroutine check_bounded_record_reader
+
 
   subroutine check_perft_parser()
 
@@ -256,6 +342,7 @@ contains
     character(len=:), allocatable, intent(out) :: parse_message
 
     type(PerftCaseT), dimension(:), allocatable :: record_cases
+    character(len=:), allocatable :: read_message
     character(len=4096) :: line
     integer :: unit, ios, source_line
     character(len=512) :: message
@@ -274,14 +361,16 @@ contains
     parse_message = ""
 
     do
-      ! read whole line, handle EOF/ERR status
-      read (unit=unit, fmt="(a)", iostat=ios) line
-      source_line = source_line + 1
+      call read_bounded_record(unit, line, ios, read_message)
+
       if (ios == iostat_end) exit
+
+      source_line = source_line + 1
+
       if (ios /= 0) then
         parse_status = 1
-        parse_message = "error reading: "//trim(path)//", source_line="// &
-          trim(to_str(source_line))
+        parse_message = trim(path)//": line "// &
+          trim(to_str(source_line))//": "//read_message
         close(unit=unit)
         return
       end if
@@ -624,6 +713,48 @@ contains
     end if
 
   end subroutine parse_decimal_int64
+
+
+  !> Read one record, rejecting any longer than len(line).
+  !! On overflow or I/O error, the caller must close the file.
+  subroutine read_bounded_record(unit, line, status, message)
+
+    integer, intent(in) :: unit
+    character(len=*), intent(out) :: line
+    integer, intent(out) :: status
+    character(len=:), allocatable, intent(out) :: message
+
+    character(len=len(line) + 1) :: buffer
+    character(len=512) :: io_message
+    integer :: ios, nchars
+
+    line = ""
+    message = ""
+    nchars = 0
+
+    read(unit, "(a)", advance="no", size=nchars, &
+      iostat=ios, iomsg=io_message) buffer
+
+    select case (ios)
+    case (iostat_eor)
+      ! The entire record fits, including the exact-capacity case.
+      if (nchars > 0) line = buffer(:nchars)
+      status = 0
+
+    case (iostat_end)
+      status = iostat_end
+
+    case (0)
+      ! Reading capacity + 1 characters proves the record is too long.
+      status = 1
+      message = "record exceeds "//trim(to_str(len(line)))//" characters"
+
+    case default
+      status = 1
+      message = "record read failed: "//trim(io_message)
+    end select
+
+  end subroutine read_bounded_record
 
 
   ! @brief select cases and call assert_perft on each
