@@ -145,19 +145,19 @@ contains
     if (index(message, "conflicting halfmove clock") == 0) then
       call fail_msg("unexpected hmvc diagnostic: "//message)
     end if
-    
+
     call parse_perft_record(epd_fmvn, 5, cases, status, message)
     if (status == 0) call fail_msg("conflicting fmvn was accepted")
     if (index(message, "conflicting fullmove number") == 0) then
       call fail_msg("unexpected fmvn diagnostic: "//message)
     end if
-    
+
     call parse_perft_record(epd_empty, 6, cases, status, message)
     if (status == 0) call fail_msg("empty operation was accepted")
     if (index(message, "empty operation") == 0) then
       call fail_msg("unexpected empty-operation diagnostic: "//message)
     end if
-    
+
     call parse_perft_record(epd_malformed, 7, cases, status, message)
     if (status == 0) call fail_msg("malformed fullmove number was accepted")
     if (index(message, "non-digits") == 0 .or. &
