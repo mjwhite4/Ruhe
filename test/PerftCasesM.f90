@@ -164,6 +164,60 @@ contains
         index(message, "fullmove number") == 0) then
       call fail_msg("unexpected malformed-number diagnostic: "//message)
     end if
+
+    ! partially accumulated cases
+
+    call parse_perft_record( &
+      '4k3/8/8/8/8/8/8/4K3 w - - D1 5; D1 5;', &
+      7, cases, status, message)
+
+    if (status == 0) call fail_msg("duplicate depth was accepted")
+    if (index(message, "duplicate depth") == 0) then
+      call fail_msg("unexpected duplicate-depth diagnostic: "//message)
+    end if
+
+    ! valid parse after rejected record
+
+    ! A valid record after rejection must replace all previous outputs.
+    call parse_perft_record(epd2, 8, cases, status, message)
+
+    if (status /= 0) then
+      call fail_msg("valid record rejected after previous failure: "//message)
+      return
+    end if
+
+    if (message /= "") then
+      call fail_msg("successful parse retained a diagnostic: "//message)
+    end if
+
+    if (size(cases) /= 2) then
+      call fail_msg("successful parse retained or lost cases")
+      return
+    end if
+
+    do i = 1, 2
+      if (cases(i)%fen /= ref_fen) then
+        call fail_msg("incorrect FEN after rejected record")
+      end if
+
+      if (cases(i)%depth /= ref_depths(i)) then
+        call fail_msg("incorrect depth after rejected record")
+      end if
+
+      if (cases(i)%expected_nodes /= ref_nodes(i)) then
+        call fail_msg("incorrect node count after rejected record")
+      end if
+
+      if (cases(i)%case_name /= "a;b") then
+        call fail_msg("incorrect case name after rejected record")
+      end if
+
+      if (cases(i)%source_line /= 8) then
+        call fail_msg("previous source line survived successful parse")
+      end if
+    end do
+
+
   end subroutine check_perft_parser
 
 
