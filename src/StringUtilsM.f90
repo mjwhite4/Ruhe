@@ -22,6 +22,7 @@ module StringUtilsM
   private
 
   public :: &
+    next_epd_operation, &
     next_token, &
     to_hex, &
     to_oct, &
@@ -48,6 +49,89 @@ module StringUtilsM
   end interface
 
 contains
+
+
+  ! @brief next_epd_operation Read one operation, consuming its terminating semicolon.
+  !! @details Semicolons inside double-quoted strings are ordinary characters.
+  !! @details A final operation without a semicolon is accepted for legacy files.
+  subroutine next_epd_operation(str, ipos, op, at_end, status)
+
+    character(len=*), intent(in) :: str
+    integer, intent(inout) :: ipos
+    character(len=:), allocatable, intent(out) :: op
+    logical, intent(out) :: at_end
+    integer, intent(out) :: status
+
+    integer :: first_pos, last_pos
+    logical :: in_quotes, escaped
+    character(len=1) :: ch
+    character(len=1), parameter :: BACKSLASH = achar(92), SEMICOLON = ";", &
+            SPACE = " ", TAB = achar(9), DQUOTE = '"'
+
+    op = ""
+    at_end = .false.
+    status = 0
+    in_quotes = .false.
+    escaped = .false.
+    last_pos = len_trim(str)
+
+    if (ipos < 1) then
+      status = 1 ! nonzero status: error, invalid input cursor. no token.
+      return
+    end if
+
+    ! move cursor past whitespace
+    do while (ipos <= last_pos)
+      ch = str(ipos:ipos)
+      if (ch /= SPACE .and. ch /= TAB) exit
+      ipos = ipos + 1
+    end do
+
+    ! at_end-return also implies no token
+    if (ipos > last_pos) then
+      at_end = .true.
+      return
+    end if
+
+    ! start the token (here in_quotes is .false., so if first_pos points to a
+    ! semicolon, the empty op will return below)
+    first_pos = ipos
+
+
+    do while (ipos <= last_pos)
+      ch = str(ipos:ipos)
+
+      if (in_quotes) then
+        if (escaped) then
+          escaped = .false.
+        else if (ch == BACKSLASH) then
+          escaped = .true.
+        else if (ch == DQUOTE) then ! recognize only unescaped dquote
+          in_quotes = .false.
+        end if
+      else
+        if (ch == DQUOTE) then
+          in_quotes = .true.
+        else if (ch == SEMICOLON) then ! recognize only unquoted semicolon
+          op = trim(str(first_pos:ipos - 1)) ! <-- possibly an empty op
+          ipos = ipos + 1
+          return
+        end if
+      end if
+
+      ipos = ipos + 1
+    end do
+
+    if (in_quotes) then
+      status = 2 ! nonzero status: error, unterminated quoted string. no token.
+      return
+    end if
+
+    ! the final unquoted text had no semicolon: return a token for handling legacy files
+    op = trim(str(first_pos:last_pos))
+
+  end subroutine next_epd_operation
+
 
   !! @brief next token; ipos points to whitespace or EOS
   subroutine next_token(str, delimit, ipos, token)

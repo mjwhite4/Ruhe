@@ -21,9 +21,13 @@ program test_stringutils
   use StringUtilsM
   implicit none
 
+  character(len=:), allocatable :: operation
+  integer :: cursor, scan_status
+  logical :: at_end
+
   character(len=100) :: line
-  integer :: cursor
   character(len=:), allocatable :: token
+
 
   call begin_suite("test_stringutils")
 
@@ -98,6 +102,76 @@ program test_stringutils
       trim(to_str(9223372036854775807_int64)) /= "9223372036854775807") then
     call fail_msg("integer string formatting mismatch")
   end if
+  call pass_msg()
+
+  ! -------------------------------------------------------------------
+  ! EPD scanner: quoted semicolon
+  ! -------------------------------------------------------------------
+
+  call begin_test("EPD scanner: quoted semicolon")
+
+  cursor = 1
+  call next_epd_operation('id "a;b";', cursor, operation, at_end, scan_status)
+
+  if (scan_status /= 0 .or. at_end) then
+    call fail_msg("failed to read quoted operation")
+  end if
+  if (operation /= 'id "a;b"') then
+    call fail_msg("semicolon inside quoted string split the operation")
+  end if
+
+  call next_epd_operation('id "a;b";', cursor, operation, at_end, scan_status)
+  if (scan_status /= 0 .or. .not. at_end) then
+    call fail_msg("expected end of record after terminating semicolon")
+  end if
+
+  call pass_msg()
+
+  ! -------------------------------------------------------------------
+  ! EPD scanner: repeated semicolons
+  ! -------------------------------------------------------------------
+
+  call begin_test("EPD scanner: repeated semicolons")
+
+  cursor = 1
+  call next_epd_operation(';;', cursor, operation, at_end, scan_status)
+  if (scan_status /= 0 .or. at_end .or. operation /= "") then
+    call fail_msg("first semicolon must produce an empty operation")
+  end if
+  if (cursor /= 2) call fail_msg("first semicolon was not consumed")
+
+  call next_epd_operation(';;', cursor, operation, at_end, scan_status)
+  if (scan_status /= 0 .or. at_end .or. operation /= "") then
+    call fail_msg("second semicolon must produce another empty operation")
+  end if
+  if (cursor /= 3) call fail_msg("second semicolon was not consumed")
+
+  call next_epd_operation(';;', cursor, operation, at_end, scan_status)
+  if (scan_status /= 0 .or. .not. at_end) then
+    call fail_msg("expected end of record after both semicolons")
+  end if
+
+  call pass_msg()
+
+  ! -------------------------------------------------------------------
+  ! EPD scanner: unterminated quoted string
+  ! -------------------------------------------------------------------
+
+  call begin_test("EPD scanner: unterminated quoted string")
+
+  cursor = 1
+  call next_epd_operation('id "unfinished;', cursor, operation, at_end, scan_status)
+
+  if (scan_status /= 2) then
+    call fail_msg("unterminated quoted string was not diagnosed")
+  end if
+  if (at_end) then
+    call fail_msg("malformed operation incorrectly reported normal end of record")
+  end if
+  if (operation /= "") then
+    call fail_msg("malformed operation returned a partial token")
+  end if
+
   call pass_msg()
 
 end program test_stringutils
