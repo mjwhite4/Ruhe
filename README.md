@@ -5,7 +5,7 @@ The project began in February 2026 under the name **Unsound**.
 
 **0.2.0 is released** as a correctness and verification milestone following
 0.1. Final validation of the release candidate on both development machines and
-creation of the release tag remain pending. Controlled games have exercised
+creation of the release tag is complete. Controlled games have exercised
 engine operation; no calibrated playing-strength rating is claimed.
 
 See [TODO.md](TODO.md) for finite outstanding tasks, the
