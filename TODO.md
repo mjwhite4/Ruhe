@@ -10,19 +10,19 @@ all related edge cases are correct.
 Follow [the release guide](docs/release-0.2.md) in order. Historical validation
 results do not replace final testing of the selected candidate.
 
-- [ ] Complete and commit `docs/dev-log-0.2.md` from the milestone draft; distinguish
+- [x] Complete and commit `docs/dev-log-0.2.md` from the milestone draft; distinguish
   completed work, reported evidence, skipped cases, and outstanding work.
-- [ ] Add a forward link from the preserved 0.1 log; replace its pre-commit status
+- [x] Add a forward link from the preserved 0.1 log; replace its pre-commit status
   only if the historical milestone commit can be identified reliably.
-- [ ] Verify `fpm.toml` and runtime identification both report 0.2.0.
-- [ ] Verify DEBUG is debug-only and all `verify_hash` calls are guarded; rerun
+- [x] Verify `fpm.toml` and runtime identification both report 0.2.0.
+- [x] Verify DEBUG is debug-only and all `verify_hash` calls are guarded; rerun
   both profiles after these build-configuration changes and file renames.
 - [ ] Inspect ignore rules for generated executables, build products, and virtual
   environments before final staging.
-- [ ] Select and record a clean candidate commit after code/documentation review.
-- [ ] Capture compiler, fpm, Python, Fastchess revision, OS, architecture, and
-  effective build configuration for min1 and nix51.
-- [ ] Retain successful `freshen.sh` and Fastchess compliance logs for that same
+- [x] Select and record a clean candidate commit after code/documentation review.
+- [x] Capture compiler, fpm, Python, Fastchess revision, OS, architecture, and
+  configured build flags and scripts for min1 and nix51.
+- [x] Retain successful `freshen.sh` and Fastchess compliance logs for that same
   candidate on both machines; record separate integration results if run.
 - [ ] Commit an evidence summary identifying the tested candidate and log locations.
 - [ ] Create and push annotated `v0.2.0` on the validated release commit, then
