@@ -2,7 +2,7 @@
 
 **Author:** Michael White
 **Previous milestone:** [Ruhe 0.1](dev-log-0.1.md)
-**Status:** milestone preparation; release commit and tag pending.
+**Status:** released as v0.2.0.
 
 ## Milestone
 

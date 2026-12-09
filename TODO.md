@@ -24,8 +24,8 @@ results do not replace final testing of the selected candidate.
   configured build flags and scripts for min1 and nix51.
 - [x] Retain successful `freshen.sh` and Fastchess compliance logs for that same
   candidate on both machines; record separate integration results if run.
-- [ ] Commit an evidence summary identifying the tested candidate and log locations.
-- [ ] Create and push annotated `v0.2.0` on the validated release commit, then
+- [x] Commit an evidence summary identifying the tested candidate and log locations.
+- [x] Create and push annotated `v0.2.0` on the validated release commit, then
   verify the remote tag identifies that commit.
 
 ## Verified since 0.1

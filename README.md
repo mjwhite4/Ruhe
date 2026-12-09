@@ -3,7 +3,7 @@
 **Ruhe** is a hobby chess engine written in modern Fortran by Michael White.
 The project began in February 2026 under the name **Unsound**.
 
-**0.2.0 is being prepared** as a correctness and verification milestone following
+**0.2.0 is released** as a correctness and verification milestone following
 0.1. Final validation of the release candidate on both development machines and
 creation of the release tag remain pending. Controlled games have exercised
 engine operation; no calibrated playing-strength rating is claimed.

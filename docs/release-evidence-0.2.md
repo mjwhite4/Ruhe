@@ -4,7 +4,8 @@
 
 Ruhe commit: `258b0895b98fc62715341598f02f708c1ba9f5ea`
 
-Both machines validated this candidate. Release tagging remains pending.
+Both machines validated this candidate. The published release is identified
+below.
 
 ## Environments
 
@@ -74,6 +75,15 @@ is established.
 
 ## Release relationship
 
-The release tag will identify the final release commit. If subsequent changes
-are documentation-only, this tested candidate remains the code-validation
-reference. Changes to code, build settings, or tests require renewed validation.
+Released as annotated tag `v0.2.0`.
+
+Release commit: `5bb87724c7b4394f8f401729867bc816270a3577`
+
+Tested code candidate: `258b0895b98fc62715341598f02f708c1ba9f5ea`
+
+The release commit differs from the tested candidate only in TODO.md and
+this evidence summary. Engine source, build configuration, and tests are
+unchanged. The tag was pushed to origin, and its remote commit target
+was verified against the local target.
+
+Subsequent documentation updates do not move the published release tag.
