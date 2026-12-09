@@ -30,11 +30,11 @@ module BuildInfoM
 #endif
 
 #ifndef V_DATE
-#define V_DATE "2026-11-07"
+#define V_DATE "2026-12-07"
 #endif
 
 #ifndef V_VERSION
-#define V_VERSION "0.1"
+#define V_VERSION "0.2.0"
 #endif
 
 #ifndef V_ARCH

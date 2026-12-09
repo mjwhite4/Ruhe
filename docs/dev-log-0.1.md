@@ -5,6 +5,9 @@
 **Project begun:** February 2026, originally named Unsound  
 **Status:** pre-commit milestone draft; commit identifier to be added after check-in.
 
+Subsequent development is recorded in the
+[0.2 developer log](dev-log-0.2.md).
+
 ## Milestone
 
 Ruhe now connects legal move generation, a minimal alpha-beta negamax search,

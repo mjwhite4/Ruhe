@@ -137,7 +137,7 @@ contains
       end if
       if (.not. board%verify_hash()) then
         print '(a)', trim(fen_before)
-        error stop "L137: verify_hash fail"
+        error stop "perft: unmake_move failed to match full hash computation"
       end if
 
       score_after = board%score

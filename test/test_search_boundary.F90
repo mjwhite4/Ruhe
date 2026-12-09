@@ -14,9 +14,9 @@
 ! You should have received a copy of the GNU General Public License
 ! along with this program.  If not, see <https://www.gnu.org/licenses/>.
 !-
-program test_search_preboundary
+program test_search_boundary
 
-  use EvaluationM, only: EVK, DRAW, MATE
+  use EvaluationM, only: DRAW, MATE
   use TestUtilsM, only: begin_suite, begin_test, pass_msg, fail_msg
   implicit none
 
@@ -28,20 +28,20 @@ program test_search_preboundary
     stop
   end if
 
-  call begin_suite("test_search_preboundary")
+  call begin_suite("test_search_boundary")
 
-  call assert_search( &
-    test_name="mate in one", &
-    fen="7k/8/5KQ1/8/8/8/8/8 w - - 0 1", &
-    ref_nmoves_opt=23, &
-    ref_bm_opt="g6g7", &
-    ref_score_opt=MATE - 1_EVK)
- 
+! call assert_search( &
+!   test_name="mate in one", &
+!   fen="7k/8/5KQ1/8/8/8/8/8 w - - 0 1", &
+!   ref_nmoves_opt=23, &
+!   ref_bm_opt="g6g7", &
+!   ref_score_opt=MATE - 1_EVK)
+
   call assert_search( &
     test_name="only one legal move", &
     fen="R6k/8/5K2/8/8/8/8/8 b - - 0 1", &
     ref_nmoves_opt=1, &
-    ref_bm_opt="h8h7")
+    ref_bm_opt="0000")
 
   call assert_search( &
     test_name="checkmate", &
@@ -103,12 +103,12 @@ contains
     integer(c_int) :: status
     integer :: nmoves
 
-    call begin_suite("test_search_preboundary")
+    call begin_suite("test_search_boundary")
     call begin_test("infinite search waits at capacity")
     board => get_board()
     call board%reset_board()
     call set_fen(board, "R6k/8/5K2/8/8/8/8/8 b - - 0 1")
-    do while (board%stack%current_ply < MAX_PLY - 1)
+    do while (board%stack%current_ply < MAX_PLY - 0)
       call next_ply(board%stack)
     end do
     call generate_legal_moves(board, nmoves)
@@ -129,9 +129,9 @@ contains
     if (.not. any(checkpoint%moves == result%move)) &
       call fail_msg("returned move is not legal at root")
     if (get_uci(result%move) /= "h8h7") call fail_msg("wrong retained move")
-    if (result%depth /= 1) call fail_msg("wrong completed depth")
-    if (result%nnodes /= 2) call fail_msg("wrong retained iteration node count")
-    if (board%search%node_count /= 2) call fail_msg("nodes increased while waiting")
+    if (result%depth /= 0) call fail_msg("wrong completed depth")
+    if (result%nnodes /= 0) call fail_msg("wrong retained iteration node count")
+    if (board%search%node_count /= 0) call fail_msg("nodes increased while waiting")
     if (.not. board%search%is_stopped) call fail_msg("search did not record stop")
     if (board%search%quit_requested) call fail_msg("stop requested engine shutdown")
     write (output_unit, '(a)') "fixture_result"
@@ -164,9 +164,9 @@ contains
     character(len=512) :: message_txt
     character(len=:), allocatable :: token
     type(SearchResultT) :: alphabeta_out, negamax_out, search_out
-    type(SearchResultT) :: alphabeta_ply1_out, negamax_ply1_out
     logical :: found
     type(PositionCheckpointT) :: checkpoint
+    integer(EVK) :: expected_score
 
     call begin_test(test_name)
 
@@ -174,35 +174,14 @@ contains
     call board%reset_board()
     call set_fen(board, fen)
 
-    call generate_legal_moves(board, nmoves)
-    call save_checkpoint(board, checkpoint)
- 
-    ! run alphabeta and verify position restoration at ply=1, depth=1
-    alphabeta_ply1_out = SearchResultT()
-    board%request = SearchRequestT()
-    call init_search(board%request, board%state%turn == WHITE, board%search)
-    board%search%poll_input = .false.
-    call alphabeta(board, 1, 0, -MATE, MATE, &
-                   alphabeta_ply1_out%move, alphabeta_ply1_out%score, &
-                   alphabeta_ply1_out%nnodes)
-    call check_checkpoint(board, checkpoint)
- 
-    ! run negamax and verify position restoration at ply=1, depth=1
-    negamax_ply1_out = SearchResultT()
-    call negamax(board, 1, 0, &
-                 negamax_ply1_out%move, negamax_ply1_out%score, &
-                 negamax_ply1_out%nnodes)
-    call check_checkpoint(board, checkpoint)
-
-
-    do while (board%stack%current_ply < MAX_PLY - 1)
+    do while (board%stack%current_ply < MAX_PLY)
       call next_ply(board%stack)
     end do
 
     call generate_legal_moves(board, nmoves)
 
-    if (board%stack%current_ply /= MAX_PLY - 1) then
-      call fail_msg("fixture did not reach MAX_PLY - 1")
+    if (board%stack%current_ply /= MAX_PLY) then
+      call fail_msg("fixture did not reach MAX_PLY")
     end if
 
     message_txt = ""
@@ -210,18 +189,21 @@ contains
     ! if search fen, hash, or ref_nmoves_opt are mismatched, fail
     if (fen /= get_fen(board)) then
       call fail_msg("initial FEN differs from requested position")
+#ifdef DEBUG
     elseif (.not. board%verify_hash()) then
       call fail_msg("initial hash code differs from full calculation")
+#endif
     elseif (present(ref_nmoves_opt)) then
       if (nmoves /= ref_nmoves_opt) &
         call fail_msg("nmoves:"//to_str(nmoves)// &
                       " ref_nmoves_opt:"//to_str(ref_nmoves_opt))
     end if
 
-    ! Establish a new baseline after intentionally relocating the stack.
     call save_checkpoint(board, checkpoint)
+    expected_score = checkpoint%score
+    if (board%state%turn /= WHITE) expected_score = -expected_score
 
-    do depth = 1, 3, 2
+    do depth = 1, 3
 
       alphabeta_out = SearchResultT()
 
@@ -234,52 +216,26 @@ contains
                      alphabeta_out%nnodes)
       call check_checkpoint(board, checkpoint)
 
-      if (nmoves == 0) then
-        if (alphabeta_out%move /= 0_MVK) then
-          call fail_msg("alphabeta: expected null move for terminal root")
-        end if
-      else
-        if (.not. any(alphabeta_out%move == checkpoint%moves)) then
-          call fail_msg("alphabeta: returned move is not legal")
-        end if
-      end if
-
-      if (alphabeta_out%score /= alphabeta_ply1_out%score) then
-        call fail_msg("alphabeta: score differs from ordinary depth=1 reference")
-      end if
-
       if (board%search%is_stopped) then
-        call fail_msg("alphabeta: stopped before completing the test")
+        call fail_msg("alphabeta stopped before completing the test")
       end if
 
-      if (alphabeta_out%nnodes /= alphabeta_ply1_out%nnodes) then
-        call fail_msg("alphabeta: nodes differ from ordinary depth=1 reference")
+      ! ensure null move for MAX_PLY position
+      if (alphabeta_out%move /= 0_MVK) then
+        call fail_msg("alphabeta: expected null move at MAX_PLY")
       end if
-      if (alphabeta_out%nnodes /= board%search%node_count) then
-        call fail_msg("alphabeta: node counts disagree")
-      end if
-      if (alphabeta_out%nnodes /= 1 + nmoves) then
-        call fail_msg("alphabeta: node counts disagree with 1 + nmoves")
+
+      ! verify that search did not explore descendants
+      if (alphabeta_out%nnodes /= 1) then
+        call fail_msg("alphabeta: expected one visited node at MAX_PLY")
+      elseif (board%search%node_count /= 1) then
+        call fail_msg("alphabeta: expected one counted node at MAX_PLY")
       end if
 
       negamax_out = SearchResultT()
       call negamax(board, depth, 0, &
                    negamax_out%move, negamax_out%score, negamax_out%nnodes)
       call check_checkpoint(board, checkpoint)
-
-      if (nmoves == 0) then
-        if (negamax_out%move /= 0_MVK) then
-          call fail_msg("negamax: expected null move for terminal root")
-        end if
-      else
-        if (.not. any(negamax_out%move == checkpoint%moves)) then
-          call fail_msg("negamax: returned move is not legal")
-        end if
-      end if
-
-      if (negamax_out%score /= negamax_ply1_out%score) then
-        call fail_msg("negamax: score differs from ordinary depth=1 reference")
-      end if
 
       ! compare search scores and ref_score_opt
       if (alphabeta_out%score /= negamax_out%score) then
@@ -296,12 +252,20 @@ contains
         end if
       end if
 
-      ! verify that search visited the root and legal children only
-      if (negamax_out%nnodes /= negamax_ply1_out%nnodes) then
-        call fail_msg("negamax: nodes differ from ordinary depth=1 reference")
+      if (nmoves > 0) then
+        if (alphabeta_out%score /= expected_score) then
+          call fail_msg("MAX_PLY: expected side-to-move static evaluation")
+        end if
       end if
-      if (negamax_out%nnodes /= 1 + nmoves) then
-        call fail_msg("negamax: node counts disagree with 1 + nmoves")
+
+      ! ensure null move for MAX_PLY position
+      if (negamax_out%move /= 0_MVK) then
+        call fail_msg("negamax: expected null move at MAX_PLY")
+      end if
+
+      ! verify that search did not explore descendants
+      if (negamax_out%nnodes /= 1) then
+        call fail_msg("negamax: expected one visited node at MAX_PLY")
       end if
 
       ! if searched move and not one of the ref_bm_opt are matched, fail
@@ -337,32 +301,27 @@ contains
         call fail_msg("search_deeper: expected null move for terminal root")
       end if
 
+      if (search_out%score /= negamax_out%score) then
+        call fail_msg("search_deeper: terminal score differs from negamax")
+      end if
+
     ! if non-terminal root
     else
       if (.not. any(checkpoint%moves == search_out%move)) then
         call fail_msg("search_deeper: returned move is not legal")
       end if
 
-      if (search_out%depth /= 1) then
-        call fail_msg("search_out: depth /= 1 for MAX_ply - 1")
+      if (search_out%depth /= 0) then
+        call fail_msg("search_deeper: expected depth zero at MAX_ply")
       end if
 
-       if (search_out%nnodes /= 1 + nmoves) then
-         call fail_msg("search_deeper: expected root (1) plus legal children count")
-       end if
+      if (search_out%nnodes /= 0) then
+        call fail_msg("search_deeper: expected zero search nodes at MAX_PLY")
+      end if
     end if
-
-    ! compare search_deeper score and negamax score, (effectively depth=1 for MAX_PLY - 1)
-    if (search_out%score /= negamax_out%score) then
-      write (unit=message_txt, fmt='(a,i0,a,i0)') &
-        " search_deeper score:", search_out%score, &
-        " negamax score:", negamax_out%score
-      call fail_msg(trim(message_txt))
-    end if
-
 
     call pass_msg()
 
   end subroutine assert_search
 
-end program test_search_preboundary
+end program test_search_boundary

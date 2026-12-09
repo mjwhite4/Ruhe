@@ -1130,7 +1130,7 @@ def main():
         except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
             print(f'{RED}[FAIL]{RESET} infinite capacity fixture: {exc}', flush=True)
             return 1
-        print(f'{GREEN}[PASS]{RESET} infinite capacity fixture depth {args.boundary_fixture}')
+        print(f'  {GREEN}[PASS]{RESET} infinite capacity fixture depth {args.boundary_fixture}')
         return 0
     failures = 0
     tests = (test_basic_handshake,

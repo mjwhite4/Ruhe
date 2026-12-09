@@ -65,8 +65,10 @@ contains
     ! save legal moves, ply, evaluation, and hash
     call save_checkpoint(board, checkpoint)
 
+#ifdef DEBUG
     if (.not. board%verify_hash()) &
       call fail_msg("root hash does not match full computation")
+#endif
 
     !! establish node requirement with default unrestricted budget
     board%request = SearchRequestT() ! <-- HUGE default budget

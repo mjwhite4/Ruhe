@@ -236,9 +236,11 @@ contains
         call fail_msg("root legal moves do not occur exactly once")
       end if
     end do
+#ifdef DEBUG
     if (.not. board%verify_hash()) then
       call fail_msg("restored hash differs from computation")
     end if
+#endif
   end subroutine check_checkpoint
 
 end module TestUtilsM

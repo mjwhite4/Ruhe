@@ -112,8 +112,10 @@ contains
 
     if (fen /= get_fen(board)) then
       call fail_msg("initial FEN differs from requested position")
+#ifdef DEBUG
     elseif (.not. board%verify_hash()) then
       call fail_msg("initial hash code differs from full calculation")
+#endif
     end if
 
     call save_checkpoint(board, checkpoint)

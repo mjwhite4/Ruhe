@@ -1,142 +1,88 @@
 # Ruhe development tasks
 
-Updated 2026-11-24. The [0.1 developer log](docs/dev-log-0.1.md) records the
-history, corrections, test evidence, and known limits. Checked items below mark
-completed milestone work, not claims that every protocol or chess edge case is
-covered.
+This file tracks finite deliverables. Routine development practices live in
+[README.md](README.md#development-practices); completed historical work belongs
+in the developer logs. A checked item records exercised coverage, not proof that
+all related edge cases are correct.
 
-## Completed for the 0.1 milestone
+## Prepare the 0.2.0 release
 
-- [x] Connect minimal alpha-beta negamax, iterative deepening, evaluation, and UCI.
-- [x] Compare alpha-beta and unpruned reference negamax at depths 1–3.
-- [x] Check root FEN, cached score, stored hash, stack ply, and active move list
-  restoration after both searches.
-- [x] Correct full/incremental evaluation: paired PST lookups, material updates,
-  consistent boost conversion, and evaluation restoration on undo.
-- [x] Keep DEBUG evaluation consistency assertions around make/unmake.
-- [x] Pass ten reference perft cases, plus special-position tests for
-  promotions, castling, en passant, checks, and terminals.
-- [x] Test `go` parsing and clock allocation/reset arithmetic through fpm.
-- [x] Pass debug and release fpm suites on macOS/min1 and NixOS/nix51.
-- [x] Pass UCI integration tests for depth, nodes, movetime, both-color clocks
-  and increments, infinite/stop, readiness during search, restart, terminal
-  responses, and idle/active-search quit.
-- [x] Use `fpmx.sh` to produce root-level `ruhe` and `ruhe-debug` without
-  installation into `~/.local/bin`.
-- [x] Check the project into GitHub and establish a command-line commit workflow.
+Follow [the release guide](docs/release-0.2.md) in order. Historical validation
+results do not replace final testing of the selected candidate.
 
-## Preserve and reproduce the baseline
+- [ ] Complete and commit `docs/dev-log-0.2.md` from the milestone draft; distinguish
+  completed work, reported evidence, skipped cases, and outstanding work.
+- [ ] Add a forward link from the preserved 0.1 log; replace its pre-commit status
+  only if the historical milestone commit can be identified reliably.
+- [ ] Verify `fpm.toml` and runtime identification both report 0.2.0.
+- [ ] Verify DEBUG is debug-only and all `verify_hash` calls are guarded; rerun
+  both profiles after these build-configuration changes and file renames.
+- [ ] Inspect ignore rules for generated executables, build products, and virtual
+  environments before final staging.
+- [ ] Select and record a clean candidate commit after code/documentation review.
+- [ ] Capture compiler, fpm, Python, Fastchess revision, OS, architecture, and
+  effective build configuration for min1 and nix51.
+- [ ] Retain successful `freshen.sh` and Fastchess compliance logs for that same
+  candidate on both machines; record separate integration results if run.
+- [ ] Commit an evidence summary identifying the tested candidate and log locations.
+- [ ] Create and push annotated `v0.2.0` on the validated release commit, then
+  verify the remote tag identifies that commit.
 
-- [ ] Add the milestone commit identifier, compiler/fpm versions, platform, and
-  retained test logs to the development record.
-- [ ] Align `fpm.toml`, build identification, and intended version/tag naming.
-- [x] Check Python integration tests into version control.
-- [ ] Verify that the developer log is current and committed, and that ignore
-  rules exclude generated executables, build products, and virtual environments.
-- [ ] Tag the verified baseline when metadata and documentation are ready.
-- [ ] Automate logging of test positions and failures, including FEN, move
-  history, command, limits, profile, and reproducible invocation.
-- [ ] Run the build/test workflow Linux/NixOS completed; WSL unverified.
-  Recording exact configurations remains pending.
+## Verified since 0.1
 
-## Strengthen correctness and protocol coverage
+- [x] Search node budgets, retained history, root legality/restoration, and
+  graceful MAX_PLY/MAX_PLY-1 behavior, including responsive infinite waiting.
+- [x] Live repetition history replacement/rebuilding, bounded long histories,
+  malformed position/go recovery, promotion output, and stop/restart accounting.
+- [x] Expanded evaluation/cache checks across both colors and special moves.
+- [x] int16 counter parsing, round-trip formatting, saturation, resets, and undo.
+- [x] Reported 22-case protocol suite and Fastchess's 40 compliance checks in
+  both profiles; final release-candidate evidence remains above.
+- [x] Unified perft resources and node-count selection; default larger-file
+  run reports 629 passed and 127 skipped, covering all positions at depths 1–3.
+- [x] Quote-aware operation scanning, numeric validation, parser rejection and
+  recovery assertions, and bounded-record reader tests.
+- [x] Short controlled fixed-depth and clock games with alternating colors and
+  reused processes, saved PGNs/logs, and failure inspection.
 
-- [x] Added search-level assertions for exact node-limit enforcement, including
-  an interruption partway through an iteration.
-- [x] Verify search from retained game history, repetition versus FEN-only
-  roots, history restoration, and root-relative search ply.
-- [x] Verify repetition vs. FEN-only history behavior through the live UCI
-  `position ... moves ...` handler, including replacement and rebuilding
-  of history within the same process.
-- [x] Nonterminal search result against the saved root legal-move list; allow
-  tied optimal moves in reference comparisons.
-- [x] Fragmented, batched, CRLF, EOF, overflow lines, multiple commands in one
-  write, and malformed command process tests.
-- [x] Combined search limits through the live process and verify recovery
-  after rejected commands.
-- [x] Stop recursive search gracefully at stack capacity; verify terminal
-  precedence, legal driver fallbacks, position restoration, and agreement
-  with ordinary depth-one references.
-- [x] Keep infinite search responsive at capacity without additional depth
-  reports; run both boundary regressions through freshen.sh.
-- [x] Add direct full-hash verification immediately after undo in perft. The
-  depth-one shortcut counts legal moves without making them. Its final-level
-  edges therefor do not receive make/undo mutation checks.
-- [x] Add further asymmetric evaluation cases and dedicated checks for all
-  cached components across captures, promotions, castling, and en passant.
-- [x] Verify that a live promotion bestmove includes its required suffix.
-- [x] Replace optional-argument `.and.` guards with nested checks where
-  required; do not depend on Fortran short-circuit evaluation.
-- [x] Remove unused `require_moves`/`forbidden_moves` plumbing from
-  `test_search`.
-- [x] Add selected deeper perft runs as a separate slow suite, keeping ordinary
-  regression runs manageable.
-- [x] Verify stop and restart: the interrupted search returns a move, the new
-  search returns the forced promotion, the harness checks normal exit
-- [x] Reject UCI move histories beyond stack capacity safely
-- [x] Separate game-history indexing from search-stack indexing so long
-  games do not exhaust the search stack.
-- [x] Load more than 99 game moves, retain their history, and still perform a
-  normal search from stack ply 1
-- [x] Validate and round-trip FEN counters through the int16 limit;
-  saturate move-counter increments and verify pawn/capture resets
-  and exact restoration on undo.
-- [ ] Run Fastchess compliance checks against debug and release builds;
-  investigate findings and retain results.
-- [ ] Execute all 126 supplied perft positions at depths 1–3, checking
-  exact int64 counts and root restoration.
-- [ ] Add deeper EPD perft coverage to the optional slow suite.
+## Remaining verification and tooling
+
+- [ ] Add direct score-conversion assertions for ordinary cp, mate 1, mate 2,
+  and negative mate distances; retain live score-output regressions.
+- [ ] Distinguish duplicate counter operations from matching legacy-FEN metadata
+  according to the documented reader policy, with explicit tests.
+- [ ] Confirm and enforce the perft depth bound against actual stack usage.
+- [ ] Run selected deeper EPD cases beyond the default node limit and retain results;
+  do not count parsing or skipping a case as executing it.
+- [ ] Record perft dataset sources and redistribution/provenance information.
+- [ ] Add structured failure artifacts containing FEN/history, command, limits,
+  profile, and reproduction invocation where current diagnostics omit them.
 - [ ] Run controlled Fastchess matches with saved PGNs and protocol logs.
+- [ ] Verify the workflow on WSL and record its toolchain/configuration.
+- [ ] Establish a reproducible strength-testing procedure before reporting ratings
+  or improvement claims.
 
 ## Hashing and provenance
 
-- [ ] Turn `test/zobrist.inc` into an executed regression test; document the
-  source and intended convention of each expected key.
-- [ ] Verify table provenance, piece/square indexing, side-to-move, castling,
-  and en passant rules before claiming Polyglot or Stockfish/Fruit
-  compatibility.
-- [ ] Document internal hash semantics independently of any external-format
-  claim.
-
-## Full-game testing
-
-- [x] Run short controlled games with saved PGNs and protocol logs, first at
-  fixed depth and then with clocks, alternating colors.
-- [x] Check controlled games for illegal moves, crashes, stalls, and time
-  forfeits; exercise retained game history and state reset between games
-  with reused engine processes.
-- [x] Verify consecutive clock games with reused engine processes.
-- [ ] Establish a reproducible strength-testing procedure before reporting
-  ratings or improvement claims.
+- [ ] Turn `test/zobrist.inc` into an executed regression with documented key sources.
+- [ ] Document internal hash semantics.
+- [ ] Verify table provenance, piece/square indexing, turn, castling, and en passant
+  conventions before claiming external hash compatibility.
 
 ## Search and evaluation improvements
 
-Introduce each improvement separately and retain reference/regression checks.
-These are proposed work, not capabilities established by the 0.1 milestone.
+These are proposed features, not capabilities established by 0.2.0.
 
 - [ ] Add quiescence search with correct in-check and terminal handling; adapt
-  the reference comparisons to the intended leaf-search semantics.
-- [ ] Track and validate a complete principal variation; current `pv` output
-  contains one move.
-- [ ] Integrate the tested transposition storage module into search, with tests
-  for bounds, depth, replacement, and mate-score handling.
-- [ ] Explore move ordering and a history heuristic.
+  reference comparisons to the intended leaf semantics.
+- [ ] Track and validate a complete principal variation.
+- [ ] Integrate transposition storage into search with bound, depth, replacement,
+  and mate-score handling tests.
+- [ ] Implement and assess move ordering and a history heuristic.
 - [ ] Explore principal variation search.
-- [ ] Explore late move reductions after the simpler baseline is well covered.
-- [ ] Expand positional evaluation, including pawn structure, with explicit
-  tests.
-- [ ] Optimize undo by saving evaluation components rather than recomputing
-  them; retain `full_score` as the DEBUG oracle.
-- [ ] Explore OpenMP command reading and eventual parallel search as separate
-  changes; consult the threaded-reader ADR. Current input/search is single-
-  threaded.
-
-## Reading and experiments
-
-- [ ] Erik Heinz's book.
-- [ ] Sebastian Lague's coding challenge.
-- [ ] AlphaGo papers.
-
-## Development practice
-- Make small commits and include regression checks with important fixes.
-Keep reading notes and experimental ideas separate from verified engine features.
+- [ ] Explore late move reductions after the simpler baseline is covered.
+- [ ] Expand positional evaluation, including pawn structure.
+- [ ] Optimize undo by saving evaluation components, retaining full recomputation
+  as the DEBUG oracle.
+- [ ] Explore OpenMP input and parallel search as separate changes, consulting
+  the threaded-reader ADR.

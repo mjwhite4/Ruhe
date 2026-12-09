@@ -211,7 +211,8 @@ contains
 
         case ("license", "l")
           write (output_unit, "(a,a)") &
-            "info string ", BUILD_NAME//" - GNU General Public License v3.0", &
+            "info string ", BUILD_NAME//" "//BUILD_VERSION// &
+            " - GNU General Public License v3.0", &
             "info string ", "This program is free software: you can "// &
             "redistribute it and/or modify", &
             "info string ", &
@@ -292,9 +293,9 @@ contains
         !! @brief uci
         case ("uci")
           write (output_unit, "(a)") &
-            "id name "//BUILD_NAME//" (C) 2026 Michael White", &
+            "id name "//BUILD_NAME//" "//BUILD_VERSION, &
             "id author Michael White", &
-            "info string "//BUILD_NAME//" version "//BUILD_VERSION//" ", &
+            "info string "//BUILD_NAME//" version "//BUILD_VERSION//" "// &
             "Copyright (C) 2026 Michael White", &
             "info string This program comes with ABSOLUTELY NO WARRANTY.", &
             "info string This is free software, licensed under GPLv3.", &

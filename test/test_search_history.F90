@@ -132,9 +132,11 @@ contains
       call fail_msg("unexpected position after moves")
     end if
 
+#ifdef DEBUG
     if (.not. board%verify_hash()) then
       call fail_msg("initial hash code differs from full calculation")
     end if
+#endif
 
     call save_checkpoint(board, checkpoint)
 
